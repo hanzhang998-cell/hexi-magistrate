@@ -1,0 +1,158 @@
+(function(root){
+  'use strict';
+  const stories={
+    town:['河西小邑','府库尚足，春耕在即。推荐初次游玩。',{}],
+    drought:['大灾之年','次年旱灾，前考未过。商会愿代筹渠款。',{year:2,fails:1,drought:true,money:840,grain:480,trust:54}],
+    trade:['商路明珠','商旅云集，治安吃紧。',{money:1790,order:47,homes:461}],
+    border:['边关告急','西营空虚，春末即有军情。',{defense:34,grain:620,merit:48}],
+    new:['新城初立','城郭已成，民户稀少，筑屋招徕。',{homes:335,money:1520,trust:74}],
+    ruins:['百废待兴','战后归来，仓库与城防均待重整。',{money:580,grain:390,defense:44,homes:389}],
+    corrupt:['积弊深重','里甲失信，前任留有亏空。',{trust:36,order:42,money:760,merit:42}]
+  };
+  const origins={
+    scholar:['寒门','私银 70 · 民心 +6',70,1,{trust:6}],
+    noble:['世家','私银 190 · 人脉 8',190,8,{}],
+    soldier:['行伍','私银 95 · 边防 +12',95,2,{defense:12}],
+    exile:['贬谪','私银 130 · 治安 +10 · 朝廷任务 −8',130,4,{order:10,merit:-8}]
+  };
+  const costs={road:4,canal:6,bridge:12,wall:8,gate:66,house:45,shop:68,farm:35,tree:2,erase:0};
+  const date=(year,day)=>year+'年'+Math.ceil(day/30)+'月'+((day-1)%30+1)+'日';
+  const modules={water:ReignWater,economy:ReignEconomy,office:ReignAffairs,career:ReignCareer};
+  function start(scenario='town',origin='scholar',terrainAt=()=>null){
+    if(!Object.hasOwn(stories,scenario)||!Object.hasOwn(origins,origin))throw Error('无此出身或剧本');
+    const model=CountyBuild.create(terrainAt);
+    const [, ,privateMoney,influence,bonus]=origins[origin];
+    const s={scenario,origin,privateMoney,influence,year:1,day:1,turn:1,money:1280,grain:860,trust:68,
+      order:70,defense:60,homes:436,merit:60,tax:'normal',drought:false,rank:0,fails:0,ending:'',
+      fields:{willow:0,bridge:0,other:38},irrigated:38,log:[],ledger:[],buildings:{},...stories[scenario][2]};
+    for(const [k,n] of Object.entries(bonus))s[k]+=n;
+    const journal=[];
+    let ticks=0;
+    function census(){
+      for(const key of Object.keys(costs))s.buildings[key]=0;
+      for(const item of model.items())s.buildings[item.tool]++;
+    }
+    function log(text){
+      s.log.push({date:date(s.year,s.day),text});
+      if(s.log.length>400)s.log.shift();
+    }
+    function balance(){return [s.money,s.grain,s.privateMoney]}
+    function settle(before,label){
+      const delta=balance().map((n,i)=>n-before[i]);
+      if(delta.some(Boolean)){
+        s.ledger.push({date:date(s.year,s.day),label,delta});
+        if(s.ledger.length>450)s.ledger.shift();
+      }
+      for(const k of ['trust','order','defense','merit','influence'])s[k]=Math.max(0,Math.min(k==='influence'?20:100,s[k]));
+    }
+    census();
+    // 跨县限水须在首轮灌溉之前存在。
+    ReignAffairs.init(s);
+    for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
+    log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
+    function nextYear(){
+      s.year++;s.day=1;s.turn++;s.drought=s.year%3===2;s.merit=60;
+      if(!s.reply)s.cut=0;
+      for(const m of Object.values(modules))m.newYear?.(s,log);
+      ReignWater.refresh(s);ReignEconomy.irrigate(s);
+      log('新岁开印。'+(s.drought?'雪水偏少，旱情传至河西。':'祁连融雪，春耕将至。'));
+    }
+    function day(){
+      if(s.review||s.ending)return false;
+      const status=s.water.status,prior=s.petitions.length,reply=s.reply,grant=s.water.grantAt,deadline=s.water.deadline,rotate=s.water.rotateUntil;
+      for(const [key,m] of Object.entries(modules)){
+        const b=balance();
+        m.daily(s,log);
+        settle(b,{water:'渠务及磨税',economy:'田市与官仓',office:'衙署与家计',career:'考核'}[key]);
+      }
+      ReignEconomy.irrigate(s);
+      ticks++;
+      if(s.review)return true;
+      const pause=grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
+        reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
+      s.turn++;s.day++;
+      return pause;
+    }
+    function advance(n=1,interrupt=true,checkpoint){
+      let ran=0,paused=false;
+      if(!Number.isSafeInteger(n)||n<1)return {ran,paused};
+      while(ran<n&&!s.review&&!s.ending){
+        paused=day();ran++;
+        if(checkpoint){
+          if(s.review)checkpoint('year');
+          else if(s.day%30===1)checkpoint('month'+(Math.floor((s.turn-1)/30)%2));
+        }
+        if(interrupt&&paused)break;
+      }
+      return {ran,paused};
+    }
+    function quote(plans){
+      if(!Array.isArray(plans)||!plans.length||plans.length>401)return null;
+      const tool=plans[0]?.tool;
+      if(!Object.hasOwn(costs,tool))return null;
+      const good=plans.filter(p=>p.tool===tool&&model.plan(tool,p.x,p.z,p.rotation).ok);
+      if(!good.length)return null;
+      return {tool,items:good.map(({x,z,rotation})=>({tool,x,z,rotation})),money:costs[tool]*good.length};
+    }
+    function construct(plans){
+      const q=quote(plans);
+      if(!q||q.money>s.money||q.items.length!==plans.length)return false;
+      const before=model.items();
+      for(const {tool,x,z,rotation} of q.items){
+        if(!model.apply(model.plan(tool,x,z,rotation))){model.restore(before);return false}
+      }
+      census();s.money-=q.money;
+      log('营造 · '+CountyBuild.tools[q.tool].name+' × '+plans.length+'，用银 '+q.money+' 两。');
+      return true;
+    }
+    function act(subject,id){
+      if(s.ending||s.review&&subject!=='career')return false;
+      const b=balance(),rank=s.rank,review=!!s.review;
+      let label;
+      if(subject==='build'){
+        if(!construct(id))return false;
+        label='营造 · '+CountyBuild.tools[id[0].tool].name;
+      }else if(subject==='case'){
+        const c=s.petitions[0];
+        if(!c||!ReignAffairs.resolve(s,c,id,log))return false;
+        label=ReignAffairs.subjects[c.kind][0];
+      }else{
+        if(!Object.hasOwn(modules,subject))return false;
+        const m=modules[subject],option=m.options(s).find(o=>o.id===id);
+        if(!option||option.disabled||!m.act(s,id,log))return false;
+        label=option.title;
+      }
+      if(rank>s.rank&&s.rank===0){
+        const c=s.petitions.find(c=>c.kind==='cut');
+        if(c){s.petitions.splice(s.petitions.indexOf(c),1);s.reply=s.turn+12;log('卸州印，未结截水案移交新任知州。')}
+      }
+      ReignEconomy.irrigate(s);
+      settle(b,label);
+      journal.push([ticks,subject,subject==='build'?id.map(({tool,x,z,rotation})=>({tool,x,z,rotation})):id]);
+      if(review&&!s.review&&!s.ending)nextYear();
+      return true;
+    }
+    // 存初始条件与有序操作。重放总在空白副本执行，通过后才替换玩家当前地图。
+    function file(){
+      return JSON.stringify({version:'hexi-reign-1',scenario,origin,ticks,journal});
+    }
+    return {s,model,act,advance,quote,file};
+  }
+  function load(json,terrainAt){
+    const x=JSON.parse(json);
+    if(x?.version!=='hexi-reign-1'||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
+       typeof x.scenario!=='string'||typeof x.origin!=='string')throw Error('任职档无效');
+    const game=start(x.scenario,x.origin,terrainAt);
+    let at=0;
+    function move(t){
+      if(!Number.isSafeInteger(t)||t<at||t>x.ticks||game.advance(t-at,false).ran!==t-at)throw Error('日期顺序错误');
+      at=t;
+    }
+    for(const [t,subject,id] of x.journal){
+      move(t);
+      if(!game.act(subject,id))throw Error('无法复原任职记录');
+    }
+    move(x.ticks);return game;
+  }
+  root.Reign={start,load,stories,origins,costs,date,modules};
+})(globalThis);

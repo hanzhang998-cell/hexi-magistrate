@@ -1,6 +1,16 @@
 # 河西守令 · 换电脑接手指南
 
-开发目标是 Steam 离线单机，目前可运行的是浏览器原型。县城郊野分支 `dev/hexi-county-map` 基于支渠选线版 `102deb1`。先看[县域地图进度与验证记录](docs/河西守令/县城郊野开发.md)，确认当前分支已含 `public/county/index.html` 和 `public/demo/勘线.js`。只存在本机的提交不会随 GitHub 克隆同步。若当前克隆没有县域地图，使用这次交付的源码包，或从已同步的对应分支继续。
+开发目标是 Steam 离线单机，目前可运行的是浏览器原型。
+
+## 当前接续点 · 执印赴任
+
+本地分支 `dev/hexi-reign` 从 `9507200` 接续。先看[全项目执行计划](docs/河西守令/全项目执行计划.md)、[进度](docs/河西守令/开发进度.md)和[整局初版验收](docs/河西守令/整局初版验收.md)。后续从阶段 8 开始。检查有无 `public/reign/reign.js` 和 `tests/reign-history.cjs`。只克隆旧版 main 可能缺少这部分，使用随交付的完整源码包即可继续。
+
+在根目录运行 `npm test` 和 `node tests/reign-balance.cjs`，再 `npm start`，进入 [任职模式](http://127.0.0.1:8080/county/?play)。试玩用 [操作指南](public/reign/README.md)。打包用 `npm run package:reign`。注意任职档通过操作序列复演，后续更改日结或计价前先核对 `docs/reign/示例存档`。保留独立地图、水案和旧入口。
+
+## 原地图阶段记录
+
+县城郊野分支 `dev/hexi-county-map` 基于支渠选线版 `102deb1`。先看[县域地图进度与验证记录](docs/河西守令/县城郊野开发.md)，确认当前分支已含 `public/county/index.html` 和 `public/demo/勘线.js`。只存在本机的提交不会随 GitHub 克隆同步。若当前克隆没有县域地图，使用这次交付的源码包，或从已同步的对应分支继续。
 
 ## 第一次在家打开
 

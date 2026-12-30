@@ -1,0 +1,341 @@
+'use strict';
+function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
+  const $=s=>document.querySelector(s);
+  const fields=reignFields(terrain,cam,$('#overlay'));
+  const key='hexi.reign.v1.';
+  const tabs={desk:['书案','book'],water:['水利','canal'],fields:['田籍','farm'],economy:['市易','shop'],office:['官署','gate'],build:['营造','house'],career:['仕途','north'],log:['县志','map']};
+  const effects={house:'增容 8 户，还可安顿来投的匠户。',shop:'增加商队备货和商税。',farm:'增加本县收成。',road:'每六段缩短商旅运程，并缓解治安流失。',
+    canal:'缓解缺水田的减产，至多计 24 段。东渠水案另办。',bridge:'缩短商旅运程，桥险时可以借道。',tree:'栽植胡杨，点缀街巷。',wall:'增益守备，六段可抵消每月城防损耗。',gate:'可抵四段城墙的守备。',erase:'只拆自建地物，不退还原有工料。'};
+  let memory=null,yearIndex=0;
+  let game,s,speed=0,elapsed=0,clock=performance.now(),failed=false,proposal,building=false;
+  document.title='河西守令 · 执印赴任';
+  document.body.classList.add('reigning','choosing');
+  $('#hud').insertAdjacentHTML('beforeend',`
+    <div id="rewind" class="ink" hidden></div>
+    <div id="stores" class="ink"></div>
+    <div id="brief" class="paper"></div>
+    <section id="council">
+      <div class="ink" id="timebar"></div>
+      <div class="ink" id="desks">${Object.entries(tabs).map(([id,[label,icon]])=>'<button data-reign="'+id+'"><i data-icon="'+icon+'"></i>'+label+'</button>').join('')}</div>
+    </section>
+    <button id="finishBuild" class="primary action" data-reign="done">返回县务</button>`);
+  document.body.insertAdjacentHTML('beforeend','<section id="arrival"></section><input type="file" id="readReign" accept=".json" hidden>');
+  $('#file').title='任职存档与新局';
+  $('#file').onclick=()=>show('archive');
+  countyIcons();
+  const btn=(command,title,cls='',extra='')=>'<button data-reign="'+command+'" class="'+cls+'" '+extra+'>'+title+'</button>';
+  const foot=(...items)=>'<footer>'+items.map(([id,label,main])=>btn(id,label,'action'+(main?' primary':''))).join('')+'</footer>';
+  const paragraphs=rows=>rows.map(p=>'<p>'+p+'</p>').join('');
+  const posted=()=>s.petitions[0];
+  const rank=()=>ReignCareer.titles[s.rank];
+  const date=()=>Reign.date(s.year,s.day);
+  const readSlot=slot=>{try{return localStorage.getItem(key+slot)}catch{return null}};
+  function save(slot='auto'){
+    try{localStorage.setItem(key+slot,game.file());failed=false;return true}
+    catch{if(!failed)notify('无法自动保存，请用书册导出存档');failed=true;return false}
+  }
+  function startup(){
+    const options=(obj)=>Object.entries(obj).map(([id,[label]])=>'<option value="'+id+'">'+label+'</option>').join('');
+    const cont=readSlot('auto');
+    $('#arrival').innerHTML=`<div class="letters">
+      <div class="subtitle">大漠孤城　·　一方民生</div>
+      <div class="title">河西守令 <div class="seal">河西<br>縣印</div></div>
+      <p>掌一方县印，兴水利、通商旅、听民讼。<br>岁末奏报政绩，去留且看这一年。</p>
+      <div class="settings"><label>任地<select id="story">${options(Reign.stories)}</select></label>
+      <label>出身<select id="origin">${options(Reign.origins)}<option value="random">随缘</option></select></label></div>
+      <p class="premise"></p>
+      <div class="begin">${cont?btn('load:auto','继续任职','primary'):''}${btn('start','执印赴任',cont?'':'primary')}${btn('import','读入存档')}</div>
+      <small>一载十二月　·　随时暂停　·　可直达下一件大事</small>
+    </div>`;
+    const update=()=>$('.premise').innerHTML=Reign.stories[$('#story').value][1]+'<br>'+(Reign.origins[$('#origin').value]?.[1]||'赴任时随机抽取一种出身');
+    $('#story').onchange=$('#origin').onchange=update;update();
+    $('#arrival').hidden=false;
+    document.body.classList.add('choosing');
+  }
+  function recall(index){
+    const years=[0,...s.career.years.map(row=>row.year)];
+    if(index<0||index>=years.length)return;
+    speed=0;endBuild();folio.close();
+    yearIndex=index;
+    memory=ReignHistory.at(game,years[index],terrain.kind);
+    model.restore(memory.model.items());sync();
+    const past=memory.s;
+    document.body.classList.add('recalling');
+    $('#rewind').hidden=false;
+    $('#rewind').innerHTML='<div>'+btn('past','‹ 上年','',index===0?'disabled':'')+
+      '<strong>'+(index?'第 '+past.year+' 年末':'上任之初')+'</strong>'+
+      btn('later','次年 ›','',index===years.length-1?'disabled':'')+btn('present','回到当下')+
+      '</div><small>旧影 · '+past.homes+' 户　自建 '+model.items().length+' 处　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
+  }
+  function present(){
+    memory=null;
+    $('#rewind').hidden=true;document.body.classList.remove('recalling');
+    model.restore(game.model.items());sync();
+  }
+  function setWorld(next){
+    if(!model.restore(next.model.items()))throw Error('建设地籍无法复原');
+    game=next;s=game.s;speed=elapsed=0;
+    $('#arrival').hidden=true;
+    document.body.classList.remove('choosing');
+    endBuild();sync();folio.close();paint();save();
+    if(s.review||s.ending)show('career');
+    else if(cam.view.x!==sights.gate[1]||cam.view.z!==sights.gate[2]||cam.view.name!==sights.gate[0])fly(sights.gate);
+  }
+  function restore(json){
+    try{setWorld(Reign.load(json,terrain.kind))}
+    catch{message('无法读入','存档不完整，或属于不同版本。当前进度已保留。')}
+  }
+  function message(title,text){sheet(title,'<p>'+text+'</p>'+foot(['close','合卷',true]))}
+  $('#readReign').onchange=async e=>{
+    const file=e.target.files[0];e.target.value='';
+    if(!file)return;
+    try{restore(await file.text())}catch{message('无法读入','无法读取此文件。')}
+  };
+  function sheet(title,html,wide=false){
+    speed=0;
+    if(s)paint();
+    modal(title,html,wide);
+    folio.classList.add('dossier');
+    $('#folio section>small').textContent=s?date()+'　·　河西'+rank()+'　·　库银 '+s.money+' 两':'河西守令';
+  }
+  function task(){
+    if(s.review||s.ending)return ['career',ReignCareer.summary(s),s.ending?'重温任职实录，或另赴新任。':'先核对地方实绩与朝廷考绩，再定去留。','court'];
+    if(posted()){
+      const c=posted(),[name,loc,desc]=ReignAffairs.subjects[c.kind];
+      return ['desk',name+' · '+(c.deadline-s.turn+1)+' 日内',desc,loc];
+    }
+    const w=s.water;
+    if(w.status==='building')return ['water','东渠施工中',w.agentName+'督办，预计 '+Math.max(0,w.finish-s.turn)+' 日后完工。可点「下一事」快进。','mill'];
+    if(w.status!=='settled')return ['water',{draft:'春耕缺水',divide:'闸下分水',balance:'续拨工款'}[w.status],ReignWater.summary(s),'mill'];
+    if(s.day===181)return ['career','年中巡察', '预评已出，查看本年考目及短板。','court'];
+    if(s.day===151||s.day===271)return ['fields',s.day===151?'夏粮入仓':'秋收已毕','本年已收 '+s.output+' 石。巡看田地，核对各户存粮。','south'];
+    if(s.day===31)return ['economy','首份月报','税入 '+s.finance.monthRevenue+' 两。现可调税、调粮、委派属官或修建新坊。','market'];
+    return ['log','县中近况',s.log.at(-1).text,'court'];
+  }
+  function paint(){
+    if(!s)return;
+    $('#hud header span').textContent=rank()+'　·　'+Reign.stories[s.scenario][0];
+    const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','fields'],['粮价',s.price.toFixed(2),'','economy']];
+    $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
+    const [id,title,desc,where]=task();
+    $('#brief').innerHTML='<small>'+['春','夏','秋','冬'][Math.floor((s.day-1)/90)]+'　／　'+(s.drought?'旱年':'河西')+'　'+(posted()?'急报':'案头')+'</small><h2>'+title+'</h2><p>'+desc+'</p><div>'+btn(id,id==='log'?'翻阅县志':id==='career'?'查看考册':'开卷','primary')+btn('go:'+where,'赴现场 →')+'</div>';
+    const locked=s.ending||s.review?'disabled':'';
+    $('#timebar').innerHTML='<strong>'+date()+'</strong>'+btn('pause',speed?'暂停':'行时','',locked)+[1,2,5,10].map(n=>btn('speed:'+n,n+'×',n===speed?'lit':'',locked)).join('')+btn('next','下一事 ›','forward',locked);
+    $('#desks [data-reign=desk]').classList.toggle('urgent',!!posted()||['balance','divide','draft'].includes(s.water.status));
+    $('#file').classList.toggle('unsafe',failed);
+    dirty();
+  }
+  function choices(module,opts){
+    let group='';
+    return '<div class="choices">'+opts.map(o=>{
+      let header='';
+      if(o.group&&group!==o.group){group=o.group;header='<h3>'+o.group+'</h3>'}
+      return header+btn('act:'+module+':'+o.id,'<strong>'+o.title+'</strong>'+(o.disabled?'<em>'+o.disabled+'</em>':'')+'<span>'+o.desc+'</span>',o.selected?'selected':'',o.disabled?'disabled':'');
+    }).join('')+'</div>';
+  }
+  function table(head,rows){
+    const row=(values,tag)=>'<tr>'+values.map(v=>'<'+tag+'>'+v+'</'+tag+'>').join('')+'</tr>';
+    return '<div class="roll"><table><thead>'+row(head,'th')+'</thead><tbody>'+rows.map(r=>row(r,'td')).join('')+'</tbody></table></div>';
+  }
+  const signed=n=>(n>0?'+':'')+Math.round(n*100)/100;
+  function moduleSheet(id,title,footer){
+    const m=Reign.modules[id];
+    const details=m.details(s);
+    const options=(s.review||s.ending)&&id!=='career'?[]:m.options(s);
+    const n=id==='career'?3:id==='water'?3:2;
+    const extra=details.length>n?'<details><summary>细目与凭据</summary>'+paragraphs(details.slice(n))+'</details>':'';
+    sheet(title+'　<small>'+m.summary(s)+'</small>',paragraphs(details.slice(0,n))+extra+choices(id,options)+footer,true);
+  }
+  function slotName(raw){
+    try{
+      const f=JSON.parse(raw);
+      if(Number.isSafeInteger(f.ticks)&&Object.hasOwn(Reign.stories,f.scenario))return Reign.stories[f.scenario][0]+' · 已过 '+f.ticks+' 天';
+    }catch{}
+    return '无法识别';
+  }
+  function show(id,arg){
+    if(id==='archive'){
+      const slots=['1','2','3'].map(slot=>{
+        let label='空卷';
+        const raw=readSlot(slot);
+        if(raw)label=slotName(raw);
+        return [slot,label,btn('save:'+slot,raw?'覆盖':'存入','action'),raw?btn('load:'+slot,'读档','action'):''];
+      });
+      const backups=[['month0','月初甲'],['month1','月初乙'],['year','年考前'],['invite','接诏前']]
+        .filter(([slot])=>readSlot(slot))
+        .map(([slot,name])=>[name,slotName(readSlot(slot)),btn('load:'+slot,'读档','action')]);
+      const roll=backups.length?'<details><summary>自动备份 · 月初轮换与年考</summary>'+table(['节点','留存','续玩'],backups)+'</details>':'';
+      sheet('任职档案','<p>'+date()+' · '+rank()+' · '+(failed?'本机存储失败，请导出。':'自动保存于此浏览器。另起新局将替换自动进度，请先留档。')+'</p>'+
+        table(['卷','留存','存档','续玩'],slots)+roll+foot(['export','导出存档',true],['import','读入文件'],['restart','另赴新任']));return;
+    }
+    if(id==='desk'){
+      if(s.review||s.ending)return show('career');
+      if(!posted()&&s.water.status!=='settled')return show('water');
+      if(!posted())return sheet('书案清简','<p>本日无待批公文。'+(s.reply?'州府批复尚需 '+(s.reply-s.turn)+' 日。':'查看账册、修建街坊，或快进到下一件大事。')+'</p>'+foot(['office','委派属官'],['next','下一事',true]));
+      const c=posted(),[name,loc,desc]=ReignAffairs.subjects[c.kind];
+      sheet(name,'<p>'+desc+'</p><p><b>限 '+(c.deadline-s.turn+1)+' 日内办结</b>。'+(c.evidence?'官契与证言相符，牙人擅改租额。':'逾期将损及治安、民心与考绩。')+'</p>'+
+        choices('case',ReignAffairs.plan(s,c))+foot(['go:'+loc,'前往现场'],['office','查阅县情']),true);
+    }else if(id==='career'){
+      if(s.ending)return sheet('河西任职实录 · '+ReignCareer.summary(s),paragraphs(ReignCareer.record(s))+foot(['recall','历年舆图',true],['archive','存档与新局'],['close','回看河西']),true);
+      moduleSheet(id,'仕途',foot(['record','任职实录'],['ledger','核账']));
+    }else if(id==='record'){
+      sheet('河西任职实录',paragraphs(ReignCareer.record(s))+foot(['recall','历年舆图',true],['career','返回仕途']),true);
+    }else if(id==='economy')moduleSheet(id,'市易',foot(['go:market','东市'],['fields','田籍'],['ledger','核对收支']));
+    else if(id==='water')moduleSheet(id,'东渠',foot(['go:mill','亲临渠首'],['field:1','柳湾田'],['field:5','桥头田'],['ledger','查账']));
+    else if(id==='office'){
+      sheet('官署与家计','<p>治安 <b>'+s.order+'</b>　边防 <b>'+s.defense+'</b>　人脉 '+s.influence+'　私银 '+s.privateMoney+' 两　驼行股本 '+s.fund+' 两</p>'+
+        '<p>新案现由'+ReignAffairs.posts[s.officer]+'。已结 '+s.handled+' 案，逾期 '+s.missed+' 案。既有案件仍由你审理。</p>'+
+        (s.review||s.ending?'':choices(id,ReignAffairs.options(s)))+foot(['go:court','县衙'],['go:garrison','西营'],['ledger','公私账簿']),true);
+    }else if(id==='ledger'){
+      sheet('公私账簿','<p>库银 '+s.money+' 两　官粮 '+s.grain+' 石　私银 '+s.privateMoney+' 两 · 近 450 笔</p>'+
+        table(['日期','经手','库银','官粮','私银'],s.ledger.slice().reverse().map(r=>[r.date,r.label,...r.delta.map(signed)]))+foot(['water','东渠查账'],['economy','市易'],['log','县志']),true);
+    }else if(id==='log'){
+      sheet('河西县志','<p>近 400 条记事 · 新事在前</p>'+table(['日期','纪事'],s.log.slice().reverse().map(r=>[r.date,r.text]))+foot(['record','任职实录'],['ledger','账簿']),true);
+    }else if(id==='fields'){
+      sheet('东渠田籍','<p>全县 '+s.homes+' 户，渠下在册 120 户。<b>'+s.irrigated+' 户得水</b>。点田名看农户，点定位查看田色。</p>'+
+        table(['田地','得水','缺粮','本年收成','巡田'],ReignEconomy.register(s).map(r=>[btn('field:'+r.field,r.label,'link'),r.water+'/'+r.homes,r.hungry+' 户',r.harvest+' 石',btn('visit:'+r.field,'定位 ↗','link')]))+foot(['water','东渠分水'],['economy','赈济调粮']),true);
+    }else if(id==='field'){
+      const row=ReignEconomy.register(s)[arg-1];
+      sheet(row.label,'<p>第 '+arg+' 号田　'+row.water+' / '+row.homes+' 户得水　合存 '+row.grain+' 石</p>'+
+        table(['户主','田况','存粮','现银','收入','收成'],s.families.filter(f=>f.field===+arg).map(f=>[f.name,f.hungry?'断粮 '+f.hungry+' 日':f.water?'得水':'待水',f.grain,f.money,f.income,f.harvest]))+
+        '<p>粮以石计，银以两计。收入与收成为本年累计。</p>'+foot(['visit:'+arg,'前往田边',true],['fields','全册'],['water','水利'],['economy','赈济']),true);
+    }
+  }
+  function endBuild(){
+    building=false;
+    document.body.classList.remove('constructing');
+    ui.select('');
+  }
+  function beginBuild(tool=''){
+    if(s.review||s.ending)return show('career');
+    speed=0;folio.close();
+    building=true;
+    document.body.classList.add('constructing');
+    ui.select(tool);
+    paint();
+  }
+  function plan(plans){
+    if(s.review||s.ending)return show('career');
+    proposal=game.quote(plans);
+    if(!proposal)return notify(plans[0]?.reason||'此处无法施工');
+    const q=proposal;
+    const affordable=s.money>=q.money;
+    sheet(CountyBuild.tools[q.tool].name+' · '+q.items.length+' 处','<p>'+effects[q.tool]+'</p><p>用银 <b>'+q.money+' 两</b>，'+(affordable?'余银 '+(s.money-q.money)+' 两。':'库银不足。')+
+      (plans.length>q.items.length?'跳过 '+(plans.length-q.items.length)+' 处。':'')+'盖印即刻执行，不能撤销。</p>'+
+      (affordable?foot(['close','改拟'],['approve','盖印',true]):foot(['close','改拟'])));
+  }
+  function inspect(place){
+    if(memory)return true;
+    if(!s||!place)return false;
+    const n=fields.find(place);
+    if(n){show('field',n);return true}
+    const id={mill:'water',canal:'water',store:'economy',shop:'economy',yamen:'desk',barracks:'office'}[place.kind];
+    if(id){show(id);return true}
+    return false;
+  }
+  function change(module,id){
+    const last=s.log.at(-1),year=s.year;
+    if(!game.act(module,id))return notify('本次未能执行，请复核条件');
+    save();
+    if(s.review?.stage==='invite')save('invite');
+    if(module==='build'){
+      model.restore(game.model.items());sync();folio.close();paint();
+      notify(s.log.at(-1).text);return;
+    }
+    if(s.review||s.ending)return show('career');
+    if(year!==s.year){
+      folio.close();paint();notify('新岁开印 · '+rank()+' · '+(s.drought?'旱情再临':'春耕在即'));return;
+    }
+    const stay=module==='water'&&['draft','balance'].includes(s.water.status)||module==='case'&&id==='probe'||
+      module==='water'&&['audit','recover','patch'].includes(id);
+    if(stay){
+      show(module==='case'?'desk':module);
+      if(s.log.at(-1)!==last&&module==='water'){
+        const outcome=document.createElement('p');
+        outcome.className='receipt';outcome.textContent=s.log.at(-1).text;
+        $('#folio h2').after(outcome);
+      }
+      return;
+    }
+    folio.close();paint();
+    if(s.log.at(-1)!==last)notify(s.log.at(-1).text);
+  }
+  function advance(count){
+    if(s.review||s.ending)return show('career');
+    const {paused}=game.advance(count,true,save);
+    if(paused)speed=0;
+    save();paint();
+    if(s.review)show('career');
+    else if(paused&&posted())show('desk');
+    else if(paused&&['divide','balance'].includes(s.water.status))show('water');
+    else if(paused)notify(s.log.at(-1).text);
+  }
+  function dispatch(command){
+    const [id,arg,value]=command.split(':');
+    if(id==='recall')recall(s.career.years.length);
+    else if(id==='past')recall(yearIndex-1);
+    else if(id==='later')recall(yearIndex+1);
+    else if(id==='present')present();
+    else if(id==='start'){
+      let origin=$('#origin').value;
+      if(origin==='random')origin=Object.keys(Reign.origins)[Math.floor(Math.random()*4)];
+      setWorld(Reign.start($('#story').value,origin,terrain.kind));
+    }else if(id==='restart'){
+      folio.close();speed=0;endBuild();startup();
+    }else if(id==='load')restore(readSlot(arg));
+    else if(id==='save'){
+      if(readSlot(arg))sheet('覆盖存档','<p>将当前任职进度写入第 '+arg+' 卷，替换原记录。</p>'+foot(['archive','返回'],['write:'+arg,'确认覆盖',true]));
+      else dispatch('write:'+arg);
+    }else if(id==='write'){
+      if(save(arg))show('archive');else message('存档未写入','浏览器不允许保存，请导出存档。');
+    }else if(id==='import')$('#readReign').click();
+    else if(id==='export'){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([game.file()],{type:'application/json'}));
+      a.download='河西守令-'+date()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    }else if(id==='close')folio.close();
+    else if(id==='next'){folio.close();speed=elapsed=0;advance(360)}
+    else if(id==='speed'||id==='pause'){
+      if(!s.review&&!s.ending){speed=id==='speed'?Number(arg):speed?0:1;clock=performance.now();paint()}
+    }else if(id==='act')change(arg,value);
+    else if(id==='approve')change('build',proposal.items);
+    else if(id==='go'||id==='visit'){
+      endBuild();
+      fly(id==='go'?sights[arg]:fields.place(Number(arg)));
+    }else if(id==='build')beginBuild();
+    else if(id==='done')endBuild();
+    else show(id,arg);
+  }
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('button[data-reign]');
+    if(button&&!button.disabled)dispatch(button.dataset.reign);
+  });
+  window.addEventListener('keydown',e=>{
+    if(!$('#arrival').hidden&&!folio.open){
+      e.stopImmediatePropagation();return;
+    }
+    if(folio.open||!s||!$('#gallery').hidden)return;
+    if(memory){
+      if(e.key==='Escape'){e.stopImmediatePropagation();present()}
+      return;
+    }
+    if(e.key==='Escape'&&building&&!ui.tool)endBuild();
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){
+      e.preventDefault();dispatch('pause');
+    }
+  },true);
+  document.addEventListener('visibilitychange',()=>{clock=performance.now()});
+  setInterval(()=>{
+    const now=performance.now(),ms=now-clock;clock=now;
+    if(!s||!speed||folio.open||document.hidden||!$('#gallery').hidden)return;
+    elapsed+=ms*speed;
+    if(elapsed>=20000){const days=Math.floor(elapsed/20000);elapsed%=20000;advance(days)}
+  },120);
+  startup();
+  return {inspect,plan,beginBuild,draw:()=>{
+    if(!s)return;
+    fields.draw(memory?memory.s:s);
+    const n=fields.find(terrain.at(Math.round(cam.view.x),Math.round(cam.view.z)));
+    if(n&&cam.view.size<=22)$('#district').textContent=fields.place(n)[0];
+  }};
+}
