@@ -1,0 +1,242 @@
+'use strict';
+
+function openCounty(){
+  const $=selector=>document.querySelector(selector);
+  const canvas=$('#landscape'),folio=$('#folio'),info=$('#info');
+  const terrain=countyTerrain(),cam=countyView();
+  const primary=countyGraphics(canvas,terrain,cam);
+  let graphics=primary,illustration;
+  const work=countyWorks(terrain),{model}=work;
+  const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly);
+  const ui={tool:'',rotation:0,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
+    blocked:()=>folio.open};
+  const controls=countyControls(canvas,cam,ui);
+  const {tools}=CountyBuild;
+  let toastTimer,changed=true,activeUntil=0,plotNo=0;
+  function dirty(moving=false){
+    changed=true;
+    if(moving)activeUntil=performance.now()+160;
+  }
+  function notify(message){
+    const toast=$('#toast');
+    toast.textContent=message;toast.hidden=false;
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,2100);
+  }
+  function hideInfo(){info.hidden=true}
+  function sync(){
+    lastScene='';
+    const items=model.items();
+    graphics.sync(items);atlas.sync(items);
+    $('#undo').disabled=!work.back.length;
+    $('#redo').disabled=!work.forward.length;
+    hideInfo();dirty();
+  }
+  function fly(place){
+    folio.close();hideInfo();controls.reset();cam.go(place);dirty(true);
+  }
+  const names={view:'察看',road:'石路',canal:'水渠',bridge:'木桥',wall:'城墙',gate:'门楼',house:'民居',shop:'商铺',farm:'农田',tree:'胡杨',erase:'拆除'};
+  for(const [id,name] of Object.entries(names)){
+    const btn=document.createElement('button');
+    btn.type='button';btn.dataset.tool=id==='view'?'':id;
+    btn.innerHTML='<i data-icon="'+id+'"></i>'+name;
+    btn.title=tools[id]?.desc||'拖动游览，点选地物查看详情';
+    btn.onclick=()=>select(btn.dataset.tool);
+    $('#palette').append(btn);
+  }
+  const openMap=document.createElement('button');
+  openMap.innerHTML='<i data-icon="map"></i>舆图';
+  openMap.id='mobileMap';openMap.onclick=showAtlas;
+  $('#palette').append(openMap);
+  countyIcons();
+  function select(tool){
+    controls.reset();hideInfo();ui.tool=tool;ui.rotation=0;
+    for(const btn of document.querySelectorAll('[data-tool]'))btn.setAttribute('aria-pressed',btn.dataset.tool===tool);
+    canvas.classList.toggle('building',!!tool);
+    $('#exit').hidden=!tool;
+    $('#turn').hidden=!['house','shop','gate','farm','bridge','wall'].includes(tool);
+    $('#plot').firstChild.textContent=tool==='bridge'?'前往河滩':'前往空地';
+    dirty();
+  }
+  function turn(){
+    if($('#turn').hidden)return;
+    ui.rotation=(ui.rotation+1)%4;dirty();
+    notify('营造方向已转至 '+(ui.rotation*90)+'°');
+  }
+  function build(plans){
+    const count=work.commit(plans);
+    if(!count){notify(plans[0]?.reason||'请重新选址');return}
+    sync();
+    const verb=ui.tool==='erase'?'已拆除':'已建成';
+    notify(work.warning()||verb+' · '+tools[ui.tool].name+(count>1?' × '+count:'')+
+      (plans.length>count?'，跳过 '+(plans.length-count)+' 处':''));
+  }
+  function history(redo){
+    if(!work.history(redo))return;
+    controls.reset();sync();notify(work.warning()||(redo?'已重做':'已撤销'));
+  }
+  function inspect({x,z}){
+    const item=model.at(x,z),place=terrain.at(x,z),free=model.plan('road',x,z).ok;
+    const water=model.plan('bridge',x,z).ok;
+    const coord=(x<0?'西':'东')+Math.abs(x)+'　'+(z<0?'北':'南')+Math.abs(z);
+    $('#info small').textContent=(item?'新建':place?'原有':'地块')+'　·　'+coord;
+    $('#info h2').textContent=item?tools[item.tool].name:place?.label||(free?'可用空地':'县境之外');
+    $('#info p').textContent=item?'占地 '+item.w+' × '+item.d+' 格。拆除后可撤销。':
+      water?'可横跨水面拖动，连建木桥。':free?'在此选址营造，或在下方挑选其他工程。':
+      place?'原有地物受保护。可移近察看街巷与山水。':'可在县城及周边郊野选址营造。';
+    const action=$('#inspectAction');
+    action.textContent=item?'拆除此处':water?'选用木桥':free?'选用民居':place?'移近察看':'返回县城';
+    action.onclick=()=>{
+      if(item){
+        const erasure=model.plan('erase',x,z);
+        if(work.commit([erasure])){sync();notify(work.warning()||'已拆除 · '+tools[item.tool].name)}
+      }else if(water||free)select(water?'bridge':'house');
+      else fly(place?[place.label,x,z,12]:sights.city);
+    };
+    info.hidden=false;
+  }
+  $('#info .cross').onclick=hideInfo;
+  $('#turn').onclick=turn;
+  $('#exit').onclick=()=>select('');
+  $('#plot').onclick=()=>{
+    if(ui.tool==='bridge')fly(sights.ford);
+    else{
+      const choices=['plot','field','plain'];
+      if(countyDistrict(cam.view)===sights[choices[plotNo%3]][0])plotNo++;
+      fly(sights[choices[plotNo++%3]]);
+    }
+  };
+  $('#undo').onclick=()=>history(false);$('#redo').onclick=()=>history(true);
+  $('#plus').onclick=()=>{cam.adjust(.78,0);dirty(true)};
+  $('#minus').onclick=()=>{cam.adjust(1.28,0);dirty(true)};
+  $('#north').onclick=()=>{const {x,z,size}=cam.view;fly(['',x,z,size,0,.95])};
+  if(!document.fullscreenEnabled)$('#full').hidden=true;
+  $('#full').onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    }catch{notify('浏览器未允许全屏')}
+  };
+  function modal(title,contents,wide=false){
+    controls.reset();hideInfo();$('#toast').hidden=true;
+    folio.classList.toggle('wide',wide);
+    $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
+    if(!folio.open)folio.showModal();
+    folio.scrollTop=0;
+  }
+  $('#folio .cross').onclick=()=>folio.close();
+  folio.onclick=e=>{
+    if(e.target!==folio)return;
+    const r=folio.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)folio.close();
+  };
+  function showAtlas(){
+    modal('全境舆图','<div id="atlasBody"><canvas width="1200" height="880" title="点击地图前往任意地点"></canvas><div class="spots"></div></div><p>点选地名或图上任一处前往。朱框为当前视野。</p>',true);
+    for(const [key,place] of Object.entries(sights)){
+      const b=document.createElement('button');
+      b.textContent=place[0];b.dataset.go=key;b.onclick=()=>fly(place);
+      b.classList.toggle('hot',['all','plot','field','plain','ford'].includes(key));
+      $('.spots').append(b);
+    }
+    atlas.full($('#atlasBody canvas'));
+  }
+  $('#location').onclick=$('#atlas').onclick=showAtlas;
+  function help(){
+    modal('游览与营造',
+      '<p><b>游览</b>　拖动或 WASD 平移，滚轮缩放。右键左右拖动转向、上下拖动调俯角。Q / E 也能转向，点「北」归正。</p>'+
+      '<p><b>寻路</b>　点顶部地名或按 M 打开舆图。点小地图也能前往目的地。用「察看」点选地物看详情。</p>'+
+      '<p><b>营造</b>　点「前往空地」，选民居试建。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
+      '<p><b>触屏</b>　单指拖动，双指捏合、平移或旋转。营造时单指松开即落成。</p>'+
+      '<p><b>图册</b>　右键单击或 Esc 退出营造。Ctrl + Z 撤销，Ctrl + Y 重做。工程自动保存到本机，可用书册按钮导出。</p>'+
+      (primary.flat?'<p>设备未启用 WebGL，当前显示平面舆图。</p>':
+        '<footer><button id="renderMode" class="action">'+(graphics.flat?'切换至立体街巷':'切换至轻量平面舆图')+'</button></footer>'));
+    if(primary.flat)return;
+    $('#renderMode').onclick=()=>{
+      if(!illustration){
+        const sheet=document.createElement('canvas');
+        sheet.id='sheet';sheet.setAttribute('aria-hidden','true');canvas.after(sheet);
+        illustration=countyIllustration(sheet,terrain,cam);
+      }
+      graphics=graphics===primary?illustration:primary;
+      $('#sheet').hidden=!graphics.flat;
+      folio.close();sync();
+      notify(graphics.flat?'轻量平面舆图':'立体街巷');
+    };
+  }
+  $('#help').onclick=help;
+  $('#file').onclick=()=>{
+    modal('营造图册','<p>本县已有 <b>'+model.items().length+'</b> 处自建地物。'+
+      (work.warning()||'改动自动保存于当前浏览器。')+'</p><p>换设备前请先导出。读入图册会替换当前工程，可用撤销恢复。</p>'+
+      '<footer><button class="action primary" id="export">导出图册</button><button class="action" id="import">读入图册</button><button class="action" id="clear">清空自建</button></footer>');
+    $('#export').onclick=()=>{
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(new Blob([work.file()],{type:'application/json'}));
+      a.download='河西营造图.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    };
+    $('#import').onclick=()=>$('#upload').click();
+    $('#clear').onclick=()=>{
+      modal('清空自建工程','<p>保留原有城镇与郊野，移除全部自建地物。刷新前可撤销。</p><footer><button class="action" id="cancel">取消</button><button class="action primary" id="confirm">确认清空</button></footer>');
+      $('#cancel').onclick=()=>folio.close();
+      $('#confirm').onclick=()=>read('{"version":1,"buildings":[]}','已清空自建工程');
+    };
+  };
+  function read(json,success){
+    folio.close();
+    if(!work.load(json)){notify('图册无效，当前工程已保留');return}
+    sync();notify(work.warning()||success);
+  }
+  $('#upload').onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file)return;
+    e.target.value='';
+    try {read(file.size<=5e6?await file.text():'','图册已读入')}
+    catch{folio.close();notify('读取失败，当前工程已保留')}
+  };
+  const touch=matchMedia('(pointer:coarse)').matches;
+  function hint(plans){
+    const type=tools[ui.tool];
+    let text=touch?'双指旋转、缩放或平移':'拖动平移　右键转向　滚轮缩放';
+    const invalid=plans.length&&!plans.some(p=>p.ok);
+    if(type){
+      if(invalid)text=plans[0].reason;
+      else if(plans.length>1)text='松开落成 · '+plans.filter(p=>p.ok).length+' 处可用';
+      else text=type.name+'　'+(type.w>1?(ui.rotation%2?type.d+' × '+type.w:type.w+' × '+type.d)+' 格 · '+ui.rotation*90+'°':
+        ui.tool==='bridge'?'跨水拖动连建':ui.tool==='erase'?'拖动拆除自建地物':'点选或拖动连建');
+    }
+    $('#hint span').textContent=text;$('#hint').classList.toggle('bad',!!invalid);
+  }
+
+  let last=0,lastDraw=-Infinity,moving=false,plans=[],lastScene='';
+  function frame(now){
+    const dt=Math.min(.1,(now-last)/1000);last=now;
+    controls.step(dt);
+    if(cam.travelling()){cam.advance(now);dirty(true)}
+    const active=now<activeUntil;
+    if(changed){
+      plans=controls.preview();hint(plans);
+      $('#district').textContent=countyDistrict(cam.view);
+      $('#needle').style.transform='rotate('+cam.view.a+'rad)';
+      atlas.draw(ui.tool,plans);
+    }
+    const plan=plans.length===1&&plans[0].ok?plans[0]:null;
+    // 仅光标在同格内移动时复用当前场景。低速设备的动态点景降低刷新频率。
+    const signature=changed?[...Object.values(cam.view),innerWidth,innerHeight,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
+    const delay=graphics.flat?150:graphics.low?950:32;
+    if(signature!==lastScene||active!==moving||(!folio.open&&now-lastDraw>=delay)){
+      graphics.draw(now/1000,active,plan);
+      lastScene=signature;lastDraw=now;moving=active;
+      if(!$('#loading').hidden){
+        $('#loading').hidden=true;
+        if(work.warning())notify(work.warning());
+        else if(graphics.flat)notify('当前设备使用平面舆图模式');
+      }
+    }
+    changed=false;
+    requestAnimationFrame(frame);
+  }
+  select('');sync();frame(performance.now());
+}
+try{openCounty()}
+catch(e){
+  console.error(e);
+  document.querySelector('#loading span').textContent='未能铺展地图，请使用新版浏览器重试。';
+}

@@ -88,12 +88,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (pathname === '/demo') {
-    res.writeHead(302, { Location: '/demo/' });
+  if (pathname === '/demo' || pathname === '/county') {
+    res.writeHead(302, { Location: pathname + '/' });
     res.end();
     return;
   }
-  sendSafeFile(res, PUBLIC_DIR, pathname === '/demo/' ? 'demo/index.html' : pathname);
+  sendSafeFile(res, PUBLIC_DIR, ['/demo/', '/county/'].includes(pathname) ? pathname + 'index.html' : pathname);
 });
 
 server.listen(PORT, HOST, () => {

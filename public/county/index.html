@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#263a34">
+<title>河西守令 · 县城与郊野</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23983926'/%3E%3Cpath d='M5 14L16 4L27 14M14 11L18 14M8 17H24L16 24M11 21L20 28' fill='none' stroke='%23fff1cf' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="county.css">
+</head>
+<body>
+<canvas id="landscape" aria-label="河西县城与郊野，可平移、缩放、转向和营造"></canvas>
+<canvas id="overlay" aria-hidden="true"></canvas>
+<div id="hud">
+<header><div class="seal">河西<br>縣印</div><div><h1>河西守令</h1><span>县城与郊野　·　自由营造</span></div></header>
+<button class="ink" id="location" title="展开舆图，前往其他地点"><i data-icon="pin"></i><span id="district">南门长街</span><i data-icon="down"></i></button>
+<nav class="paper" aria-label="地图操作">
+<button id="undo" disabled title="撤销（Ctrl + Z）" data-icon="undo"></button>
+<button id="redo" disabled title="重做（Ctrl + Y）" data-icon="redo"></button>
+<button id="file" title="存取营造图" data-icon="book"></button>
+<button id="full" title="全屏" data-icon="expand"></button>
+<button id="help" title="操作指南" data-icon="help"></button>
+</nav>
+<aside id="mini" class="ink">
+<canvas id="miniMap" width="360" height="264" title="点选小地图移动视角"></canvas>
+<button id="atlas"><i data-icon="map"></i>全境舆图<i data-icon="expand"></i></button>
+</aside>
+<div id="orient">
+<button id="north" class="ink" title="归正方向，北方朝上"><span id="needle">北<i data-icon="north"></i></span></button>
+<div class="ink"><button id="plus" title="拉近视角" data-icon="plus"></button><button id="minus" title="拉远视角" data-icon="minus"></button></div>
+</div>
+<section id="work">
+<div id="caption">
+<div id="hint"><span>拖动平移　右键转向　滚轮缩放</span></div>
+<button id="plot" title="移至一片适合建设的空地">前往空地<i data-icon="go"></i></button>
+<button id="turn" hidden title="旋转营造方向（R）" data-icon="turn"></button>
+<button id="exit" hidden title="结束营造（Esc）" data-icon="close"></button>
+</div>
+<div id="palette" class="ink" role="toolbar" aria-label="营造工具"></div>
+</section>
+<div id="info" class="paper" hidden><button class="cross" title="关闭" data-icon="close"></button><small></small><h2></h2><p></p><button id="inspectAction" class="action"></button></div>
+<div id="toast" class="ink" role="status" hidden></div>
+</div>
+<dialog id="folio" class="paper"><button class="cross" title="合卷" data-icon="close"></button><section></section></dialog>
+<input hidden type="file" id="upload" accept=".json,application/json">
+<div id="loading"><div class="seal">河西<br>縣印</div><span>正铺展河西县舆图…</span></div>
+<script src="../demo/three.min.js"></script>
+<script src="town.js"></script>
+<script src="land.js"></script>
+<script src="life.js"></script>
+<script src="build.js"></script>
+<script src="world.js"></script>
+<script src="illustration.js"></script>
+<script src="graphics.js"></script>
+<script src="atlas.js"></script>
+<script src="controls.js"></script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

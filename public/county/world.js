@@ -1,0 +1,175 @@
+'use strict';
+
+// 地标依次记录名称、地面坐标、视野高度、方位和俯角。
+const sights = {
+  gate: ['南门长街', 0, 19.5, 17, .54, .61],
+  city: ['河西县城', 0, 0, 55, .18, .87],
+  court: ['河西县衙', -8,-9,16,.35,.74],
+  market: ['东市', 4,8,15,-.57,.63],
+  temple: ['慈恩寺', 15,-11,21,.55,.67],
+  inn: ['通远客栈', -5,11,13,-.53,.58],
+  garrison: ['西营', -18,-11,18,.2,.77],
+  stores: ['常平仓', 19,-4,15,-.44,.69],
+  east: ['东津桥',36,0,22,-.62,.65],
+  mill: ['河畔水磨',44,14,18,-.65,.6],
+  village: ['桥头村',49,-12,25,-.52,.75],
+  west: ['榆泉村',-43,-28,28,.46,.7],
+  south: ['柳湾村',17,47,26,-.39,.7],
+  plot: ['城东新坊',16,11,18,.22,.87],
+  field: ['南郊空地',14,33,21,-.2,.87],
+  ford: ['北河滩',36,-34,17,0,.98],
+  plain: ['西郊空地',-37,11,22,-.4,.81],
+  steppe: ['西南牧场',-41,32,20,-.45,.63],
+  grove: ['胡杨林',-19,36,22,.51,.71],
+  all: ['河西全境',0,7,106,0,1.08]
+};
+
+function countyTerrain() {
+  const marks = [], cells = new Map();
+  const precedence = {road:1,tree:2,river:5,canal:5,wall:6,gate:7,bridge:8};
+  const key = (x,z) => z*1000+x;
+  const at = (x,z) => cells.get(key(x,z));
+  function mark(kind,x,z,w,d,label) {
+    if (Math.abs(x)-w/2>75 || Math.abs(z)-d/2>62) return;
+    const place = {kind, x,z,w,d,label};
+    marks.push(place);
+    // 河水按格心取样，街沿与桥栏计入边界，细小建筑按覆盖范围占地。
+    const pad = kind==='river' ? 0 : ['road','bridge'].includes(kind) ? .08 : .31;
+    for(let j=Math.ceil(z-d/2-pad); j<z+d/2+pad; j++) {
+      for(let i=Math.ceil(x-w/2-pad); i<x+w/2+pad; i++) {
+        const prev = at(i,j);
+        if (!prev || (precedence[kind]||4) >= (precedence[prev.kind]||4)) cells.set(key(i,j),place);
+      }
+    }
+  }
+  return {marks, mark, at, kind:(x,z)=>at(x,z)?.kind || null};
+}
+
+function countyView() {
+  const clamp = (n,l,h) => Math.max(l,Math.min(n,h));
+  const [name,x,z,size,a,p] = sights.gate;
+  const view = {name,x,z,size,a,p};
+  let destination;
+  function scale() {
+    const wide=clamp((view.size-60)/46,0,1);
+    const free=innerHeight-Math.min(212,innerHeight*.35)*wide;
+    return Math.min(free,innerWidth*(.98-.31*wide))/view.size;
+  }
+  function point(u,v) {
+    const t=scale(), dx=(u-innerWidth/2)/t, dz=(v-innerHeight/2)/t/Math.sin(view.p);
+    const c=Math.cos(view.a),s=Math.sin(view.a);
+    return {x:view.x+c*dx+s*dz,z:view.z+c*dz-s*dx};
+  }
+  function screen(x,z,y=0) {
+    const t=scale(), c=Math.cos(view.a),s=Math.sin(view.a);
+    const dx=x-view.x,dz=z-view.z;
+    return [innerWidth/2+t*(dx*c-dz*s),innerHeight/2+t*((dx*s+dz*c)*Math.sin(view.p)-y*Math.cos(view.p))];
+  }
+  function move(dx,dz) {
+    destination=null;
+    view.x=clamp(view.x+dx,-68,68);
+    view.z=clamp(view.z+dz,-55,55);
+  }
+  function pan(dx,dy) {
+    const pos=point(innerWidth/2-dx,innerHeight/2-dy);
+    move(pos.x-view.x,pos.z-view.z);
+  }
+  function adjust(mult,angle,tilt=0,u=innerWidth/2,v=innerHeight/2) {
+    const before=point(u,v);
+    view.size=clamp(view.size*mult,5.6,106);
+    view.a+=angle;
+    view.p=clamp(view.p+tilt,.37,1.36);
+    const after=point(u,v);
+    move(before.x-after.x,before.z-after.z);
+  }
+  function go([label,x,z,size,a=view.a,p=view.p]) {
+    const start={...view};
+    const angle=a-view.a;
+    const next={x,z,size,a:view.a+Math.atan2(Math.sin(angle),Math.cos(angle)),p};
+    destination={start,next,time:performance.now()};
+    view.name=label;
+  }
+  function advance(now) {
+    if(!destination)return;
+    const {start,next,time}=destination;
+    const q=clamp((now-time)/580,0,1), f=q*q*(3-2*q);
+    for(const k in next)view[k]=start[k]+f*(next[k]-start[k]);
+    if(q===1)destination=null;
+  }
+  function stop(){destination=null}
+  return {view,scale,point,screen,move,pan,adjust,go,advance,stop, travelling:()=>!!destination};
+}
+
+// 一次拖动按一个动作记账，保存的是营造结果，不重复执行笔画。
+function countyWorks(terrain) {
+  const model=CountyBuild.create(terrain.kind);
+  const back=[], forward=[];
+  const storageKey='hexi.county.v1';
+  let warning='', paused=false;
+  function read(text) {
+    try {
+      const data=JSON.parse(text);
+      return data?.version===1 && model.restore(data.buildings);
+    } catch {return false}
+  }
+  try {
+    const stored=localStorage.getItem(storageKey);
+    if(stored && !read(stored)){warning='原有图册无法读取，已暂停自动保存';paused=true}
+  } catch {warning='当前无法自动保存，请导出图册'}
+  function file(){return JSON.stringify({version:1,buildings:model.items()})}
+  function save() {
+    if(paused)return false;
+    try {localStorage.setItem(storageKey,file());warning='';return true}
+    catch {warning='自动保存失败，请导出图册';return false}
+  }
+  function remember(list,before) {
+    list.push(before);
+    if(list.length>60)list.shift();
+    save();
+  }
+  function record(before) {forward.length=0;remember(back,before)}
+  function commit(plans) {
+    const before=model.items();
+    let count=0;
+    for(const plan of plans) if(plan.ok && model.apply(plan))count++;
+    if(count)record(before);
+    return count;
+  }
+  function history(redo) {
+    const from=redo?forward:back;
+    if(!from.length)return false;
+    const before=model.items();
+    if(!model.restore(from.at(-1)))return false;
+    from.pop();
+    remember(redo?back:forward,before);
+    return true;
+  }
+  function load(text){
+    const before=model.items();
+    if(!read(text))return false;
+    paused=false;
+    record(before);
+    return true;
+  }
+  return {model,back,forward,commit,history,load,file,warning:()=>warning};
+}
+
+function countyStroke(model,tool,rotation,start,end) {
+  if(!tool)return [];
+  const linear=['road','canal','bridge','wall','tree','erase'].includes(tool);
+  const {x,z}=linear && start ? start : end;
+  const dx=end.x-x,dz=end.z-z;
+  const result=[], seen=new Set();
+  // 四邻接的连续笔画，横纵交替经过拐角，避免斜向渠道断开。
+  const steps=Math.abs(dx)+Math.abs(dz);
+  if(steps>400)return [];
+  for(let i=0;i<=steps;i++){
+    const a=steps?Math.round(i*Math.abs(dx)/steps):0;
+    const b=i-a;
+    const r=tool==='bridge' && steps ? (Math.abs(dx)>Math.abs(dz)?1:0) : rotation;
+    const p=model.plan(tool,x+a*Math.sign(dx),z+b*Math.sign(dz),r);
+    const id=p.x+','+p.z;
+    if(!seen.has(id)){result.push(p);seen.add(id)}
+  }
+  return result;
+}

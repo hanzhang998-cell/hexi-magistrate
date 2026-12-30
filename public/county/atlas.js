@@ -1,0 +1,136 @@
+'use strict';
+
+// 舆图与营造笔刷共用主镜头投影，地图的北方始终朝上。
+function countyAtlas(terrain,cam,mini,overlay,fly) {
+  const base=document.createElement('canvas');
+  const W=base.width=1200,H=base.height=880;
+  const px=x=>W/2+x*8, pz=z=>H/2+z*8;
+  const ctx=base.getContext('2d');
+  const tones={
+    road:'#e8d1a5',gate:'#9a4429',wall:'#544632',field:'#b6af68',pasture:'#b9b479',
+    canal:'#57877a',river:'#609891',bridge:'#7b5734',tree:'#7d844b',rock:'#b59a77'
+  };
+  const rank=k=>['pasture','field','road','river','canal','bridge','tree','wall','gate'].indexOf(k);
+  const marks=[...terrain.marks].sort((a,b)=>(rank(a.kind)<0?6:rank(a.kind))-(rank(b.kind)<0?6:rank(b.kind)));
+  function sync(items) {
+    ctx.fillStyle='#dcc59a';ctx.fillRect(0,0,W,H);
+    // 地形晕染、山势和农田纹理。
+    for(let i=0;i<130;i++){
+      const x=i*193%W,z=i*373%H;
+      ctx.fillStyle=i%3?'#ffefbd33':'#89744111';
+      ctx.beginPath();ctx.ellipse(x,z,87,34,-.3,0,Math.PI*2);ctx.fill();
+    }
+    for(let i=0;i<72;i++){
+      const x=i*79%W,z=(i%3?0:H-10)+Math.sin(i*19)*42;
+      ctx.strokeStyle='#8a705855';ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(x-26,z+35);ctx.quadraticCurveTo(x,z-24,x+23,z+35);ctx.stroke();
+    }
+    for(const {kind,x,z,w,d} of marks) {
+      ctx.fillStyle=tones[kind]||'#856b4f';
+      if(kind==='tree') {
+        ctx.beginPath();ctx.arc(px(x),pz(z),6,0,Math.PI*2);ctx.fill();
+      } else {
+        ctx.fillRect(px(x-w/2),pz(z-d/2),w*8+.6,d*8+.6);
+        if(kind==='road'||kind==='field') {
+          ctx.strokeStyle=kind==='road'?'#b89b70':'#938545';ctx.lineWidth=1.8;
+          ctx.strokeRect(px(x-w/2),pz(z-d/2),w*8,d*8);
+        }
+      }
+    }
+    ctx.fillStyle='#b53c27';
+    for(const {x,z,w,d} of items)ctx.fillRect(px(x-w/2),pz(z-d/2),w*8,d*8);
+  }
+
+  function drawMap(canvas,full=false) {
+    const g=canvas.getContext('2d');
+    g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
+    g.drawImage(base,0,0);
+    const {x,z}=cam.view;
+    g.fillStyle='#fffae930';g.lineWidth=full?4:9;g.strokeStyle='#aa3e26';g.beginPath();
+    for(const [u,v] of [[0,0],[innerWidth,0],[innerWidth,innerHeight],[0,innerHeight]]){
+      const pos=cam.point(u,v);g.lineTo(px(pos.x),pz(pos.z));
+    }
+    g.closePath();g.fill();g.stroke();
+    if(full) {
+      g.textAlign='center';g.textBaseline='middle';g.font='bold 30px serif';
+      for(const k of ['city','village','south','west','ford','mill','plot','steppe','plain','field']){
+        const [name,x,z]=sights[k];
+        g.strokeStyle='#ffebc5';g.fillStyle='#402f22';g.lineWidth=7;
+        g.strokeText(name,px(x),pz(z));g.fillText(name,px(x),pz(z));
+      }
+      g.font='bold 30px serif';g.fillText('北 ↑',W-62,55);
+    }
+    g.fillStyle='#9e3123';g.strokeStyle='#ffeccc';g.lineWidth=5;
+    g.beginPath();g.arc(px(x),pz(z),full?11:17,0,Math.PI*2);g.fill();g.stroke();
+  }
+  function jump(e) {
+    const r=e.target.getBoundingClientRect();
+    const x=Math.max(-68,Math.min(68,((e.clientX-r.x)/r.width-.5)*150));
+    const z=((e.clientY-r.y)/r.height-.5)*110;
+    fly(['',x,z,Math.min(cam.view.size,26)]);
+  }
+  mini.onclick=jump;
+  function full(canvas){drawMap(canvas,true);canvas.onclick=jump}
+  const g=overlay.getContext('2d');
+  function line(x1,z1,x2,z2){g.moveTo(...cam.screen(x1,z1));g.lineTo(...cam.screen(x2,z2))}
+  function rect(x,z,w,d) {
+    g.beginPath();
+    for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]])g.lineTo(...cam.screen(x+i*w/2,z+j*d/2));
+    g.closePath();g.fill();g.stroke();
+  }
+  function draw(tool,plans) {
+    const ratio=Math.min(2,devicePixelRatio||1);
+    if(overlay.width!==Math.round(innerWidth*ratio)||overlay.height!==Math.round(innerHeight*ratio)){
+      overlay.width=Math.round(innerWidth*ratio);overlay.height=Math.round(innerHeight*ratio);
+    }
+    g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,innerWidth,innerHeight);
+    if(tool) {
+      if(cam.scale()>10){
+        g.beginPath();
+        for(let x=-68.5;x<=68.5;x++)line(x,-55.5,x,55.5);
+        for(let z=-55.5;z<=55.5;z++)line(-68.5,z,68.5,z);
+        g.lineWidth=1;g.strokeStyle='#4432193b';g.stroke();
+      }
+      g.lineWidth=1.7;
+      for(const p of plans) {
+        const good=p.ok&&tool!=='erase';
+        g.strokeStyle=good?'#19584a':'#97261a';
+        g.fillStyle=good?'#82e6b76b':'#e2492c65';
+        rect(p.x,p.z,p.w,p.d);
+      }
+    }else if(cam.view.size>=34){
+      const names=cam.view.size>=75?['city','village','south','west','steppe','mill','ford']:
+        ['court','gate','market','temple','garrison','village','south','west','east','steppe','grove','ford'];
+      const placed=[];
+      g.textAlign='center';g.textBaseline='middle';g.font='bold 14px serif';
+      for(const k of names){
+        const [name,x,z]=sights[k],[u,v]=cam.screen(x,z,1.8);
+        if(u<48||u>innerWidth-48||v<98||v>innerHeight-155||placed.some(([a,b])=>Math.abs(a-u)<91&&Math.abs(b-v)<40))continue;
+        placed.push([u,v]);
+        const w=g.measureText(name).width/2+11;
+        g.fillStyle='#fff2d4e8';g.strokeStyle='#795e40';g.lineWidth=1;
+        g.fillRect(u-w,v-13,w*2,26);g.strokeRect(u-w,v-13,w*2,26);
+        g.fillStyle='#352d22';g.fillText(name,u,v+1);
+        g.fillStyle='#a63825';g.fillRect(u-2,v+14,4,5);
+      }
+    }
+    drawMap(mini);
+  }
+  return {sync,draw,full};
+}
+
+function countyDistrict(view){
+  if(view.size>78)return '河西全境';
+  if(view.size>36&&Math.hypot(view.x,view.z)<15)return '河西县城';
+  let caption='',best=8;
+  for(const [k,[name,x,z]] of Object.entries(sights)){
+    if(k==='all'||k==='city')continue;
+    const dist=Math.hypot(view.x-x,view.z-z);
+    if(dist<best){caption=name;best=dist}
+  }
+  if(caption)return caption;
+  if(Math.abs(view.x)<25&&Math.abs(view.z)<21)return '河西县城';
+  if(Math.abs(view.x-36)<5)return '祁连河';
+  if(Math.abs(view.x)>Math.abs(view.z))return view.x>0?'东郊':'西郊';
+  return view.z>0?'南郊':'北郊';
+}

@@ -6,7 +6,8 @@
   "description": "《河西守令》古风移轴微缩沙盘筑城与古代边城治理模拟游戏",
   "scripts": {
     "start": "node server.js",
-    "test": "node public/demo/test.cjs && node tests/branch-map.cjs"
+    "package:county": "node scripts/package-county.mjs",
+    "test": "node public/demo/test.cjs && node tests/branch-map.cjs && node tests/county-build.cjs && node tests/county-world.cjs"
   },
   "dependencies": {
     "three": "^0.170.0"
