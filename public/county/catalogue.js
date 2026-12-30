@@ -1,5 +1,5 @@
 'use strict';
-function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
+function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrain}){
   const $=q=>document.querySelector(q);
   const {tools}=CountyBuild;
   const groups={
@@ -51,7 +51,17 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
         const r=(cx-x)**2+(cz-z)**2;
         if(r>=distance||after&&r<Math.max(8,span*span))continue;
         const p=check(model.plan(tool,x,z,rot));
-        if(p.ok){distance=r;best=[tools[tool].name+'选址',x,z,Math.max(13,span*2.6),.34,.91]}
+        if(!p.ok)continue;
+        let score=r;
+        if(s?.frontier){
+          // 优先保留防线，住宅优先选林荫，农田优先靠水。
+          const F=ReignFrontier;
+          if(s.frontier.stage<3&&((!s.frontier.ring&&F.touches(p,'inner'))||F.touches(p,'outer')))score+=40000;
+          const seekBonus=tool==='house'||tool==='farm'&&s.frontier.fields<5;
+          if(seekBonus&&!F.nearby(terrain.parts,p))score+=16000;
+        }
+        if(score>=distance)continue;
+        distance=score;best=[tools[tool].name+'选址',x,z,Math.max(13,span*2.6),.34,.91];
       }
     }
     if(!best){notify('未找到合适的地块，请尝试转向、腾地或更换建筑');return}
@@ -117,7 +127,7 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
         }).join('')+'</div></div>';
     });
     $('.cb-content').innerHTML='<div class="cb-ranks">'+rows.join('')+
-      '<p>青色表示职权与城池规模均已达标。点建筑查看选址、定额和用银。升任保留原职权限，降任保留原建筑，越权不能再建或拆除。九类基础营造各职均可办理。</p></div>';
+      '<p>青色表示职权与城池规模均已达标。点建筑查看选址、定额和用银。升任保留原职权限，降任保留原建筑，越权不能再建或拆除。'+(s.frontier?'开荒局须先筑成夯土城才能加建墙段和门楼。':'九类基础营造各职均可办理。')+'</p></div>';
     for(const b of folio.querySelectorAll('[data-permit]'))b.onclick=()=>book(b.dataset.permit);
   }
   function detail(){
@@ -127,10 +137,10 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
     const locked=s?unavailable(s,focus):[];
     const dims=t.w+' × '+t.d+' 格';
     const count=n+(f?' / '+f.limit:'')+' 座';
-    const req=s&&r?role(r.rank)+' · '+city.levels[r.tier].name+'起 · '+city.zones[r.zone]:'';
+    const req=s&&r?role(r.rank)+' · '+city.levels[r.tier].name+'起 · '+(s.frontier&&r.zone==='frontier'?'城界内、原小邑外':city.zones[r.zone]):'';
     const upkeep=f?'　月费 '+f.upkeep+' 两':'';
     const name=t.name;
-    const text=s?(f?.effect||reign.effects[focus]):t.desc;
+    const text=s?(f?.effect||reign.effects[focus])+(s.frontier?ReignFrontier.hints[focus]||'':''):t.desc;
     $('.cb-side').innerHTML='<div class="cb-heading"><strong>'+name+'</strong><span>'+dims+'</span></div>'+
       '<div class="cb-sketch"><canvas aria-hidden="true"></canvas></div>'+
       (s?'<div class="cb-price">工料 '+Reign.costs[focus]+' 两'+upkeep+'</div>':'')+
@@ -163,7 +173,7 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
       '<h3>都会已成</h3><p>城界已扩至全盛，可以在城内或关外续建，并查阅各级设施定额。</p>';
     $('.cb-content').innerHTML='<div class="cb-map"><div class="cb-tiers">'+step+'</div>'+
       '<canvas width="1200" height="880" aria-label="现有城界与下一级城界"></canvas>'+
-      '<p>青线为现城界'+(plan?'，朱色虚线为下级城界':'')+'。扩城保留旧城墙，基础营造仍可在全县选址。</p></div>'+
+      '<p>青线为现城界'+(plan?'，朱色虚线为下级城界':'')+'。'+(s.frontier?'扩城增加用地和住房容量。筑墙请在地图上按 F 办理。':'扩城保留旧城墙，基础营造仍可在全县选址。')+'</p></div>'+
       '<div class="cb-side cb-goals"><h3>'+l.name+'　'+city.dimensions(l)+' 格</h3>'+
       '<p>全县容纳 '+ReignEconomy.capacity(s)+' 户。'+ReignEconomy.operations(s).summary+'</p>'+details+'</div>';
     const chart=$('.cb-map canvas');
@@ -224,7 +234,7 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify}){
   function more(item){
     if(!item)return '';
     const s=state(),f=s&&ReignEconomy.facilities[item.tool];
-    if(!f)return tools[item.tool].desc;
+    if(!f)return tools[item.tool].desc+(s?.frontier?ReignFrontier.note(terrain.parts,item):'');
     const count=ReignEconomy.operations(s).byKind[item.tool];
     return f.effect+' 同类运转 '+count+'/'+s.buildings[item.tool]+' 座，每座月费 '+f.upkeep+' 两。';
   }

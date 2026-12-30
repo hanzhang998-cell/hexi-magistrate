@@ -8,7 +8,7 @@
     "start": "node server.js",
     "package:reign": "node scripts/package-county.mjs --reign",
     "package:county": "node scripts/package-county.mjs",
-    "test": "node public/demo/test.cjs && node tests/branch-map.cjs && node tests/county-build.cjs && node tests/county-world.cjs && node tests/reign-water.cjs && node tests/reign-economy.cjs && node tests/reign-career.cjs && node tests/reign-integration.cjs && node tests/reign-history.cjs && node tests/reign-city.cjs"
+    "test": "node public/demo/test.cjs && node tests/branch-map.cjs && node tests/county-build.cjs && node tests/county-world.cjs && node tests/reign-water.cjs && node tests/reign-economy.cjs && node tests/reign-career.cjs && node tests/reign-integration.cjs && node tests/reign-history.cjs && node tests/reign-city.cjs && node tests/frontier-map.cjs && node tests/frontier-art.cjs && node tests/reign-frontier.cjs"
   },
   "dependencies": {
     "three": "^0.170.0"

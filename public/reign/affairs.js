@@ -64,9 +64,9 @@
         add('escort','设驿护商','支 58 两，治安 +7，接纳商户 5 户。',{money:-58,order:7,homes:5,merit:3});
         add('tax','沿途设卡','收关银 86 两，治安 −6，民心 −4。',{money:86,order:-6,trust:-4});break;
       case 'raid': {
-        const ready=s.defense+s.buildings.wall+4*s.buildings.gate>=65;
+        const ready=s.defense+s.buildings.wall+4*s.buildings.gate+(s.frontier?ReignFrontier.bonus(s.frontier):0)>=65;
         add('sortie','出关接应','拨粮 40 石。'+(ready?'城防充足，护回商队，税银 +96，边防 +5。':'守备薄弱，城内失窃，治安 −9。'),ready?{grain:-40,money:96,defense:5,merit:8}:{grain:-40,order:-9,defense:-3});
-        add('fort','固守城门','用银 55 两加固营防，边防 +10，治安 +3。',{money:-55,defense:10,order:3});
+        add('fort',s.frontier&&!s.frontier.stage?'固守村口':'固守城门','用银 55 两加固营防，边防 +10，治安 +3。',{money:-55,defense:10,order:3});
         add('pass','任商旅绕行','边防 −6，朝廷任务 −8。',{defense:-6,merit:-8});break;
       }
     }
@@ -111,7 +111,7 @@
     if(s.day===241&&s.cut){s.cut=0;ReignWater.refresh(s);log('秋汛冲开上游土堰，东渠复水。')}
     if(s.day%30===0){
       s.order-=s.buildings.road>=6?0:1;
-      s.defense-=s.buildings.wall+4*s.buildings.gate>=6?0:1;
+      s.defense-=s.frontier?.stage||s.buildings.wall+4*s.buildings.gate>=6?0:1;
       const salary=4+s.rank*2;
       const income=s.fund?(s.order>=60?6:-3):0;
       s.privateMoney+=salary+income;

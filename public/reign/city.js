@@ -50,15 +50,21 @@
     return Math.abs(p.x)+(p.w-1)/2<=area.x&&Math.abs(p.z)+(p.d-1)/2<=area.z;
   }
   function land(s,tool,p){
+    const reserved=s.frontier&&ReignFrontier.land(s.frontier,p);
+    if(reserved)return reserved;
     const r=rights[tool];
     if(!r||r.zone==='county')return '';
     if(!inside(level(s),p))return '需整座建在城界内，可寻址或扩城';
     if(r.zone==='frontier'&&Math.abs(p.x)-(p.w-1)/2<=levels[0].x&&Math.abs(p.z)-(p.d-1)/2<=levels[0].z)
-      return '须在旧城墙外、现城界内选址';
+      return s.frontier?'须在原小邑外、现城界内选址':'须在旧城墙外、现城界内选址';
     return '';
   }
   function limits(s,tool,number=1){
     const r=rights[tool],out=[];
+    if(s.frontier){
+      const lock=ReignFrontier.limits(s.frontier,tool);
+      if(lock)out.push(lock);
+    }
     if(!r)return out;
     const f=ReignEconomy.facilities[tool];
     if(s.rank<r.rank)out.push('需'+ReignCareer.titles[r.rank]+'职权');

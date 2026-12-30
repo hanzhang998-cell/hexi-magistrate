@@ -7,13 +7,14 @@ const vm=require('node:vm');
 module.exports=function cityTerrain(){
   const context=vm.createContext({});
   context.window=context;
-  for(const name of ['demo/three.min','county/world','county/land','county/town']){
+  for(const name of ['demo/three.min','county/world','county/land','county/town','county/frontier-map','reign/frontier']){
     const filename=require.resolve('../public/'+name+'.js');
     vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
   }
   const terrain=context.countyTerrain();
   const scene=new context.THREE.Scene();
   context.makeCountyLand(context.THREE,scene,terrain.mark);
+  terrain.captureLand();
   context.makeCountyTown(context.THREE,scene,terrain.mark);
   return terrain;
 };

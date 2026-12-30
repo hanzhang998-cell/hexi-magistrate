@@ -40,7 +40,9 @@ function countyTerrain() {
   const marks = [], cells = new Map();
   const precedence = {road:1,tree:2,river:5,canal:5,wall:6,gate:7,bridge:8};
   const key = (x,z) => z*1000+x;
-  const at = (x,z) => cells.get(key(x,z));
+  const original = (x,z) => cells.get(key(x,z));
+  let openLand,edges,oldTown,lookup,signature='';
+  const at = (x,z) => lookup?lookup(x,z)||openLand.get(key(x,z)):original(x,z);
   function mark(kind,x,z,w,d,label) {
     if (Math.abs(x)-w/2>75 || Math.abs(z)-d/2>62) return;
     const place = {kind, x,z,w,d,label};
@@ -54,7 +56,45 @@ function countyTerrain() {
       }
     }
   }
-  return {marks, mark, at, kind:(x,z)=>at(x,z)?.kind || null};
+  // 郊野只登记一次。地图切换保留田号、河道和外村的原对象引用。
+  function captureLand(){openLand=new Map(cells);edges=marks.slice()}
+  const kind=(x,z)=>at(x,z)?.kind||null;
+  kind.original=(x,z)=>original(x,z)?.kind||null;
+  kind.wild=(x,z)=>openLand?.get(key(x,z))?.kind||null;
+  const oldSights={...sights};
+  const terrain={marks,mark,at,kind,captureLand,revision:0,frontier:null,parts:[],views:architectureViews};
+  terrain.setFrontier=f=>{
+    const next=f?[f.site,f.seed,f.ring,f.stage,...f.cleared].join('/'):'';
+    terrain.frontier=f||null;
+    if(next===signature)return false;
+    oldTown??=marks.slice();
+    signature=next;
+    terrain.revision++;
+    const list=terrain.parts=f?FrontierMap.marks(f):[];
+    lookup=f?FrontierMap.index(list):null;
+    marks.splice(0,marks.length,...(f?edges.concat(list):oldTown));
+    Object.assign(sights,oldSights);
+    terrain.views=architectureViews;
+    if(f){
+      const landmark=(kind,size,fallback)=> {
+        const m=list.find(p=>p.kind===kind);
+        return m?[m.label,m.x,m.z,size,m.rotation===2?3.43:.29,.76]:fallback;
+      };
+      const south=f.stage?FrontierMap.rings[f.ring].z:6;
+      const village=FrontierMap.sites[f.site].name+(f.stage?ReignFrontier.levels[f.stage]:'聚落');
+      Object.assign(sights,{
+        gate:[f.stage?'南门':'南侧村口',0,south,16,.38,.71],
+        city:[village,0,0,53,.14,.94],
+        court:landmark('yamen',13),market:landmark('stall',12),temple:landmark('well',11),
+        inn:landmark('hut',12),garrison:landmark('tent',13),
+        stores:landmark('ruin',11,['物料场',8,7,14,.25,.84]),
+        plot:['聚落东郊',17,7,18,.22,.87]
+      });
+      terrain.views=[sights.gate,sights.court,sights.market,sights.garrison,sights.inn,sights.temple,...architectureViews.slice(-3)];
+    }
+    return true;
+  };
+  return terrain;
 }
 
 function countyView() {

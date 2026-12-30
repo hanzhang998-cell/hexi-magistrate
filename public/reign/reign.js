@@ -5,8 +5,8 @@
     drought:['大灾之年','次年旱灾，前考未过。商会愿代筹渠款。',{year:2,fails:1,drought:true,money:840,grain:480,trust:54}],
     trade:['商路明珠','商旅云集，治安吃紧。',{money:1790,order:47,homes:461}],
     border:['边关告急','西营空虚，春末即有军情。',{defense:34,grain:620,merit:48}],
-    new:['新城初立','城郭已成，民户稀少，筑屋招徕。',{homes:335,money:1520,trust:74}],
-    ruins:['百废待兴','战后归来，仓库与城防均待重整。',{money:580,grain:390,defense:44,homes:389}],
+    new:['新城初立','无墙聚落，官银充足。自行勘选地势，筑屋招徕。',{homes:335,money:1520,trust:74}],
+    ruins:['百废待兴','战后荒村，城垣尽失。自行勘图，从残垣中收料筑寨。',{money:580,grain:390,defense:44,homes:389}],
     corrupt:['积弊深重','里甲失信，前任留有亏空。',{trust:36,order:42,money:760,merit:42}]
   };
   const origins={
@@ -18,19 +18,22 @@
   const costs={road:4,canal:6,bridge:12,wall:8,gate:66,house:45,shop:68,farm:35,tree:2,erase:0,...ReignCity.costs};
   const date=(year,day)=>year+'年'+Math.ceil(day/30)+'月'+((day-1)%30+1)+'日';
   const modules={water:ReignWater,economy:ReignEconomy,office:ReignAffairs,career:ReignCareer};
-  function start(scenario='town',origin='scholar',terrainAt=()=>null){
+  function start(scenario='town',origin='scholar',terrainAt=()=>null,selection=null){
     if(!Object.hasOwn(stories,scenario)||!Object.hasOwn(origins,origin))throw Error('无此出身或剧本');
-    const model=CountyBuild.create(terrainAt);
+    const frontier=selection===null?null:ReignFrontier.init(scenario,selection);
+    const model=CountyBuild.create(frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt);
     const [, ,privateMoney,influence,bonus]=origins[origin];
     const s={scenario,origin,privateMoney,influence,year:1,day:1,turn:1,money:1280,grain:860,trust:68,
       order:70,defense:60,homes:436,merit:60,tax:'normal',drought:false,rank:0,fails:0,ending:'',
       fields:{willow:0,bridge:0,other:38},irrigated:38,log:[],ledger:[],buildings:{},...stories[scenario][2]};
     for(const [k,n] of Object.entries(bonus))s[k]+=n;
+    if(frontier)s.frontier=frontier;
     const journal=[];
     let ticks=0;
     function census(){
       for(const key of Object.keys(costs))s.buildings[key]=0;
       for(const item of model.items())s.buildings[item.tool]++;
+      if(frontier)ReignFrontier.recount(frontier,model);
     }
     function log(text){
       s.log.push({date:date(s.year,s.day),text});
@@ -50,6 +53,7 @@
     ReignCity.init(s);ReignAffairs.init(s);
     for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
     log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
+    if(frontier)log(FrontierMap.sites[frontier.site].name+' · 图号 '+frontier.seed+'。尚无城垣，可清理残垣、筹建木栅寨。');
     function nextYear(){
       s.year++;s.day=1;s.turn++;s.drought=s.year%3===2;s.merit=60;
       if(!s.reply)s.cut=0;
@@ -65,10 +69,11 @@
         m.daily(s,log);
         settle(b,{water:'渠务及磨税',economy:'田市与官仓',office:'衙署与家计',career:'考核'}[key]);
       }
+      const finished=frontier&&ReignFrontier.daily(s,log);
       ReignEconomy.irrigate(s);
       ticks++;
       if(s.review)return true;
-      const pause=grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
+      const pause=!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
         reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
       s.turn++;s.day++;
       return pause;
@@ -119,6 +124,9 @@
       if(subject==='build'){
         if(!construct(id))return false;
         label='营造 · '+CountyBuild.tools[id[0].tool].name;
+      }else if(subject==='frontier'){
+        if(!frontier||!(label=ReignFrontier.act(s,model,id,log)))return false;
+        if(id.startsWith('clear:'))ReignFrontier.recount(frontier,model);
       }else if(subject==='city'){
         if(!ReignCity.expand(s,id,log))return false;
         label='扩城 · '+ReignCity.level(s).name;
@@ -144,15 +152,16 @@
     }
     // 存初始条件与有序操作。重放总在空白副本执行，通过后才替换玩家当前地图。
     function file(){
+      if(frontier)return JSON.stringify({version:'hexi-reign-2',scenario,origin,seed:frontier.seed,site:frontier.site,ticks,journal});
       return JSON.stringify({version:'hexi-reign-1',scenario,origin,ticks,journal});
     }
     return {s,model,act,advance,quote,file};
   }
   function load(json,terrainAt){
     const x=JSON.parse(json);
-    if(x?.version!=='hexi-reign-1'||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
+    if(!['hexi-reign-1','hexi-reign-2'].includes(x?.version)||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
        typeof x.scenario!=='string'||typeof x.origin!=='string')throw Error('任职档无效');
-    const game=start(x.scenario,x.origin,terrainAt);
+    const game=start(x.scenario,x.origin,terrainAt,x.version==='hexi-reign-2'?{seed:x.seed,site:x.site}:null);
     let at=0;
     function move(t){
       if(!Number.isSafeInteger(t)||t<at||t>x.ticks||game.advance(t-at,false).ran!==t-at)throw Error('日期顺序错误');

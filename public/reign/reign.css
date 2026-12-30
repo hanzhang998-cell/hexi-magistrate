@@ -199,7 +199,7 @@
  .reigning #hud #toast{top:63px}
 }
 /* 营造时沿用自由营造的缩放键位置。工具栏在 540px 高度以下才从双排改为单排。 */
-@media(max-height:600px) and (min-width:661px) and (max-width:843px){
+@media(max-height:600px) and (min-width:661px) and (max-width:900px){
  .constructing #location{top:72px;bottom:auto;left:auto;right:88px}
 }
 @media(max-height:540px){

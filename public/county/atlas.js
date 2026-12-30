@@ -8,11 +8,12 @@ function countyAtlas(terrain,cam,mini,overlay,fly) {
   const ctx=base.getContext('2d');
   const tones={
     road:'#e8d1a5',gate:'#9a4429',wall:'#544632',field:'#b6af68',pasture:'#b9b479',
-    canal:'#57877a',river:'#609891',bridge:'#7b5734',tree:'#7d844b',rock:'#b59a77'
+    canal:'#57877a',river:'#609891',bridge:'#7b5734',tree:'#7d844b',rock:'#b59a77',
+    pond:'#699a99',hut:'#a58251',ruin:'#ae8569',tent:'#eff3dc',stall:'#b3553d'
   };
   const rank=k=>['pasture','field','road','river','canal','bridge','tree','wall','gate'].indexOf(k);
-  const marks=[...terrain.marks].sort((a,b)=>(rank(a.kind)<0?6:rank(a.kind))-(rank(b.kind)<0?6:rank(b.kind)));
   function sync(items) {
+    const marks=[...terrain.marks].sort((a,b)=>(rank(a.kind)<0?6:rank(a.kind))-(rank(b.kind)<0?6:rank(b.kind)));
     ctx.fillStyle='#dcc59a';ctx.fillRect(0,0,W,H);
     // 地形晕染、山势和农田纹理。
     for(let i=0;i<130;i++){
@@ -121,7 +122,7 @@ function countyAtlas(terrain,cam,mini,overlay,fly) {
 
 function countyDistrict(view){
   if(view.size>78)return '河西全境';
-  if(view.size>36&&Math.hypot(view.x,view.z)<15)return '河西县城';
+  if(view.size>36&&Math.hypot(view.x,view.z)<15)return sights.city[0];
   let caption='',best=8;
   for(const [k,[name,x,z]] of Object.entries(sights)){
     if(k==='all'||k==='city')continue;
@@ -129,7 +130,7 @@ function countyDistrict(view){
     if(dist<best){caption=name;best=dist}
   }
   if(caption)return caption;
-  if(Math.abs(view.x)<25&&Math.abs(view.z)<21)return '河西县城';
+  if(Math.abs(view.x)<25&&Math.abs(view.z)<21)return sights.city[0];
   if(Math.abs(view.x-36)<5)return '祁连河';
   if(Math.abs(view.x)>Math.abs(view.z))return view.x>0?'东郊':'西郊';
   return view.z>0?'南郊':'北郊';

@@ -1,5 +1,5 @@
 // 河西县 · 街市。朝向为局部 +Z，所有行人共享模型几何与材质。
-window.countyStreet = function addStreetLife(T, scene) {
+window.countyStreet = function addStreetLife(T, scene, frontier=false) {
   const group = new T.Group();
   group.name = '街市与驮队';
   scene.add(group);
@@ -115,24 +115,28 @@ window.countyStreet = function addStreetLife(T, scene) {
       }
     }
   }
-  // 主街人流、支路赶集者与驮队各占一条环线。
-  for (let i=0; i<46; i++) {
+  // 残村只留少量行旅和一头驮畜，行进路线仍沿两条老路。
+  const alongZ=frontier?12:46, alongX=frontier?9:32;
+  for (let i=0; i<alongZ; i++) {
     person(i,route('z',0,-45,49,.965,
-      (i+.23*Math.cos(7*i))/46,.567,11,.91+.074*Math.cos(4*i)));
+      (i+.23*Math.cos(7*i))/alongZ,.567,11,.91+.074*Math.cos(4*i)));
   }
-  for (let i=0; i<32; i++) {
+  for (let i=0; i<alongX; i++) {
     person(i+3,route('x',0,-56,65,.67,
-      (i+.18*Math.sin(4*i))/32,.478,12,.96));
+      (i+.18*Math.sin(4*i))/alongX,.478,12,.96));
   }
   person(0,route('z',0,-33,44,.423,.364,.41,11,1));
-  for (let i=0; i<3; i++) {
+  for (let i=0; i<(frontier?1:3); i++) {
     mule(i,route('z',0,-33,44,.423,.355-i*.01,.41,7,1));
   }
-  person(1,route('x',0,-57,62,.32,.31,.63,11,1))
-  for(let i=0;i<3;i++)mule(i,route('x',0,-57,62,.32,.304-i*.006,.63,7,1))
+  if(!frontier){
+    person(1,route('x',0,-57,62,.32,.31,.63,11,1))
+    for(let i=0;i<3;i++)mule(i,route('x',0,-57,62,.32,.304-i*.006,.63,7,1))
+  }
   // 沿街铺子：双坡布篷、挑檐、红灯、竹筐与瓜果。
   root=fixed;
-  [3.4,6.2,9.1,14.4,-5,-12,23.8,28,4.3,9.55,7.13,12.1,-7,-15,22.7,25.8].forEach((z,i)=>{
+  const stalls=frontier?[]:[3.4,6.2,9.1,14.4,-5,-12,23.8,28,4.3,9.55,7.13,12.1,-7,-15,22.7,25.8];
+  stalls.forEach((z,i)=>{
     const k=i<8?1:-1, x=k*1.78;
     const dye=[slate,0x9d553c,0xc69d70,0x7e8e86][i%4];
     part('shade',ink,x,.041,z,.76,1,1.92);

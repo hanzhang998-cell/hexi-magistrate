@@ -2,7 +2,13 @@
 
 开发目标是 Steam 离线单机，目前可运行的是浏览器原型。
 
-## 当前接续点 · 城市建设
+## 当前接续点 · PC 开荒筑城
+
+分支 `dev/hexi-frontier` 从 `90f56ae` 接续。先读[本轮验收](docs/河西守令/开荒城防验收.md)、[全项目计划](docs/河西守令/全项目执行计划.md)与[试玩指南](public/reign/README.md)。只推进 PC 键鼠。用 `npm start` 进入 [任职模式](http://127.0.0.1:8080/county/?play)，点「荒村起家 · 勘图」，河湾 1731 号落脚，按 F。
+
+地图从 `public/county/frontier-map.js` 生成，立体、平面和地籍共用地物。城防规则与界面在 `public/reign/frontier.js` 和 `frontier-ui.js`。开荒档 v2 依据地貌、图号、已过天数与政令重演。旧档 v1 保留完整旧城，含旧版「新城初立」「百废待兴」。如要变动生成顺序或计价，先处理存档版本和旧地物编号。先跑 `npm test` 再跑 `node tests/frontier-map.cjs --all` 与 PC 浏览器回归。用 `node scripts/frontier-examples.cjs` 重演示例，核查差异。后续接住户与宅院，考虑林荫容量变化与无墙聚落的迁入。
+
+## 城市建设版记录
 
 `dev/hexi-city-works` 从 `6d8eb18` 接续。先读[进度](docs/河西守令/开发进度.md)、[本轮验收](docs/河西守令/城市建设验收.md)和[全项目执行计划](docs/河西守令/全项目执行计划.md)。阶段 8A–8B 已实现，下一段 8C 做民宅住户、空置与迁移。使用当前交付的源码包，旧版 main 缺少本地提交。
 

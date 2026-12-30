@@ -61,12 +61,26 @@ function countySurfaces(T,renderer) {
   return shade;
 }
 
+// 正交相机下，树冠与树脚可相差数格。只在松开察看时沿视线找最近的实景表面。
+// 聚落和自建模型的顶点均约束在各自占地内，命中点可直接查地籍，无需拆分合批。
+function countyFrontierPick(T,terrain,camera,settlement,works,u,v){
+  if(!terrain.frontier)return null;
+  const ray=new T.Raycaster();
+  ray.setFromCamera(new T.Vector2(u*2/innerWidth-1,1-v*2/innerHeight),camera);
+  const layers=[...settlement.children,...works.children.filter(m=>m.visible)];
+  const hit=ray.intersectObjects(layers,false)[0];
+  if(!hit)return null;
+  return {x:Math.round(hit.point.x),z:Math.round(hit.point.z)};
+}
+
 // 在一套世界坐标中装配城、郊、行旅。底图登记不依赖浏览器的立体渲染能力。
 function countyGraphics(canvas,terrain,cam) {
   const T=THREE, scene=new T.Scene();
   const land=new T.Group(), town=new T.Group(), works=new T.Group(), street=new T.Group();
   scene.add(land,town,works,street);
-  const wild=makeCountyLand(T,land,terrain.mark), city=makeCountyTown(T,town,terrain.mark);
+  const wild=makeCountyLand(T,land,terrain.mark);
+  terrain.captureLand();
+  const city=makeCountyTown(T,town,terrain.mark);
   const life=countyStreet(T,street);
   const context=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'}) ||
     canvas.getContext('webgl',{alpha:false,antialias:false});
@@ -136,7 +150,32 @@ function countyGraphics(canvas,terrain,cam) {
   const ghost=CountyBuild.renderer(T,preview,terrain.kind);
   const previewInk=new T.MeshLambertMaterial({transparent:true,opacity:.54,depthWrite:false,color:0x539990,side:T.DoubleSide});
   let lastPreview='';
+  const settlement=new T.Group(),travellers=new T.Group();
+  scene.add(settlement,travellers);
+  let revision=0,walk;
+  function refreshTown(){
+    if(terrain.revision===revision)return;
+    revision=terrain.revision;
+    const geometries=new Set(),materials=new Set();
+    settlement.traverse(o=>{
+      if(o.isInstancedMesh)o.dispose();
+      if(o.geometry)geometries.add(o.geometry);
+      if(o.material)materials.add(o.material);
+    });
+    settlement.clear();
+    for(const g of geometries)g.dispose();
+    for(const m of materials)m.dispose();
+    town.visible=!terrain.frontier;
+    if(terrain.frontier){
+      walk??=countyStreet(T,travellers,true);
+      makeFrontierArt(T,settlement,terrain.parts);
+      settlement.traverse(shade);
+    }
+    lastPreview='';
+    preview.visible=false;
+  }
   function sync(items) {
+    refreshTown();
     built.sync(items);works.traverse(shade);
     renderer.shadowMap.needsUpdate=true;
   }
@@ -215,15 +254,17 @@ function countyGraphics(canvas,terrain,cam) {
     camera.position.set(x+distance*Math.sin(a)*Math.cos(p),distance*Math.sin(p),z+distance*Math.cos(a)*Math.cos(p));
     camera.lookAt(x,0,z);
     camera.updateProjectionMatrix();
-    city(t,unit*factor);
+    if(town.visible)city(t,unit*factor);
     wild(t,unit*factor);
     const rough=low&&moving&&!renderer.shadowMap.needsUpdate;
     for(const {block,fine,rough:count} of groups)block.count=rough?count:fine;
-    street.visible=!rough;
+    street.visible=town.visible&&!rough;
+    travellers.visible=!town.visible&&!rough;
+    if(travellers.visible)walk(t);
     if(street.visible)life(t);
     ghostAt(plan);
     renderer.setRenderTarget(target);renderer.render(scene,camera);
     renderer.setRenderTarget(null);renderer.render(paper,lens);
   }
-  return {sync,draw,low};
+  return {sync,draw,low,pick:(u,v)=>countyFrontierPick(T,terrain,camera,settlement,works,u,v)};
 }

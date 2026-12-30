@@ -33,7 +33,7 @@
   const round = n => Math.round(n*100)/100;
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(n,hi));
   const built = (s,k) => s.buildings[k] || 0;
-  const capacity = s => s.market.housing + built(s,'house')*8 + (s.city?.extraHomes||0);
+  const capacity = s => s.market.housing + built(s,'house')*8 + (s.city?.extraHomes||0) + (s.frontier?.shade||0)*2;
   const count = (s,k) => clamp(Math.floor(built(s,k)),0,facilities[k].limit);
   const running = (s,k) => s.market.services?Math.min(s.market.services.byKind[k]||0,count(s,k)):0;
   const guarded = s => s.turn < s.market.guardUntil;
@@ -192,7 +192,7 @@
   function crops(s,log) {
     if(s.day>270)return;
     const share=s.day<=150?.42/150:.58/120;
-    const farm=Math.min(20,built(s,'farm'))*.38;
+    const farm=Math.min(20,built(s,'farm'))*.38+Math.min(5,s.frontier?.fields||0)*.12;
     const seepage=Math.min(24,built(s,'canal'))*.08+running(s,'well')*.4;
     const harvest=s.day===150||s.day===270;
     const shareDue=taxes[s.tax].share-running(s,'academy')*2;
@@ -465,6 +465,7 @@
       (c.rerouted?'，不在本县卸货':'，还需'+Math.max(0,c.due-s.turn+1)+'日'));
     const state=operations(s);
     if(state.total)result.push(state.summary+'月末先付常费，再按名录逐座拨下月费用。');
+    if(s.frontier)result.push('林荫宅 '+s.frontier.shade+' 座，额外容纳 '+(s.frontier.shade*2)+' 户。临水田 '+s.frontier.fields+' 块，至多计 5 田，每田使田籍每户全年另增产约 0.12 石。');
     if(monopoly(s)&&!inspected(s)&&!running(s,'guild'))result.push('商会优先购地，货栈租费推高粮价，农家卖粮所得从市价的74%减至66%。');
     else if(monopoly(s)||running(s,'guild'))result.push((monopoly(s)?'商会优先购地，货栈租费推高粮价。':'')+
       '农家卖粮所得为市价的'+sellerShare(s)+'%。');

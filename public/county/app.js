@@ -12,7 +12,7 @@ function openCounty(){
   let reign,book;
   const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly);
   const ui={tool:'',rotation:0,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
-    blocked:()=>folio.open};
+    pick:(u,v)=>graphics.pick?.(u,v),blocked:()=>folio.open};
   const controls=countyControls(canvas,cam,ui);
   const {tools}=CountyBuild;
   let toastTimer,changed=true,activeUntil=0,plotNo=0;
@@ -46,9 +46,9 @@ function openCounty(){
       returnView=[name,x,z,size,a,p];
       $('#hud').classList.add('touring');gallery.hidden=false;
     }
-    const total=architectureViews.length;
+    const total=terrain.views.length;
     viewIndex=(index+total)%total;
-    const scene=architectureViews[viewIndex];
+    const scene=terrain.views[viewIndex];
     $('#gallery small').textContent='建筑近赏　'+(viewIndex+1)+' / '+total;
     $('#gallery strong').textContent=scene[0];
     fly(scene);
@@ -84,6 +84,10 @@ function openCounty(){
   $('#palette').append(openMap);
   countyIcons();
   function select(tool){
+    if(tool&&terrain.frontier){
+      const lock=ReignFrontier.limits(terrain.frontier,tool);
+      if(lock){notify(lock);return}
+    }
     if(returnView)endTour();
     controls.reset();hideInfo();ui.tool=tool;ui.rotation=0;
     for(const btn of document.querySelectorAll('[data-tool]'))btn.setAttribute('aria-pressed',btn.dataset.tool===tool);
@@ -165,7 +169,7 @@ function openCounty(){
     }catch{notify('浏览器未允许全屏')}
   };
   function modal(title,contents,wide=false){
-    folio.classList.remove('dossier','catalogue');
+    folio.classList.remove('dossier','catalogue','survey');
     controls.reset();hideInfo();$('#toast').hidden=true;
     folio.classList.toggle('wide',wide);
     $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
@@ -253,6 +257,10 @@ function openCounty(){
         ui.tool==='bridge'?'跨水拖动连建':ui.tool==='erase'?'拖动拆除自建地物':'点选或拖动连建');
     }
     if(reign&&type&&!invalid)text+=' · '+Reign.costs[ui.tool]*Math.max(1,plans.filter(p=>p.ok).length)+' 两';
+    if(terrain.frontier&&plans.length===1&&!invalid){
+      const effect=ReignFrontier.note(terrain.parts,plans[0],terrain.frontier.fields);
+      if(effect)text+=' · '+effect;
+    }
     $('#hint span').textContent=text;$('#hint').classList.toggle('bad',!!invalid);
   }
 
@@ -267,6 +275,7 @@ function openCounty(){
       $('#district').textContent=countyDistrict(cam.view);
       $('#needle').style.transform='rotate('+cam.view.a+'rad)';
       atlas.draw(ui.tool,plans);
+      reign?.drawRoute();
       if(!returnView&&(!reign||document.body.classList.contains('constructing')))book.draw(plans);
       if(reign&&!ui.tool&&!returnView)reign.draw();
     }
@@ -287,7 +296,7 @@ function openCounty(){
     requestAnimationFrame(frame);
   }
   if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal});
-  book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify});
+  book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrain});
   ui.check=book.check;
   select('');sync();frame(performance.now());
 }
