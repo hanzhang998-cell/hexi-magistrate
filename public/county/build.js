@@ -259,7 +259,7 @@
       beam(dark,at(-1,0,1),at(1,0,1),.107);
     }
 
-    function dwelling(shop) {
+    function dwelling(shop,look) {
       const w = shop ? 4.09 : 2.20, z = shop ? -.34 : -.14;
       const depth = shop ? 1.55 : 1.88, y = shop ? 1.61 : 1.45;
       const front = z+depth/2, count = shop ? 5 : 3, span=w/count;
@@ -306,9 +306,23 @@
       box(0xb39c83,0,.043,front+.36,1.055,.086,.515);
       box(0xc7b093,0,.128,front+.263,.953,.085,.331);
       if (!shop) {
+        if (look?.vacant) {
+          doorBar(front+.136);
+          return;
+        }
         for(const side of [-1,1]) lantern(side*span*.54,y-.31,front+.227);
         urn(.797,0,front+.379,.364);
         urn(1.064,0,front+.332,.254);
+        if (look) {
+          // 晾架上搭两块染布，给有人居住的灰瓦房留一笔亮色。
+          for(const x of [-1.048,-.496]) box(oak,x,.352,1.217,.038,.704,.038);
+          box(wood,-.772,.663,1.217,.697,.037,.037);
+          for(const k of sides){
+            const x=-.772+k*.119;
+            box(k<0?teal:amber,x,.483,1.217,.211,.413,.068);
+            panel(paper,x,.326,1.255,.211,.031);
+          }
+        }
         return;
       }
       // 两幅竹撑靛青布篷在门前分开，布面下垂，前缘缀以浅色布条。
@@ -318,10 +332,10 @@
           const l=center+(i-2.5)*.32,r=l+.32;
           const sag=x=>.059*(1-((x-center)/.8)**2);
           const point=(x,t)=>[x,1.426-.364*t-.072*Math.sin(t*Math.PI)-sag(x)*t,.509+.855*t];
-          const cloth=i%2 ? 0x55797d : 0x6b8d8b;
+          const cloth=look?.private ? (i%2 ? 0x9f4e38 : 0xbe6f45) : (i%2 ? 0x55797d : 0x6b8d8b);
           for(let j=0;j<3;j++) quad(cloth,point(l,j/3),point(r,j/3),point(r,(j+1)/3),point(l,(j+1)/3));
           const a=point(l,1),b=point(r,1);
-          quad(0x486266,a,b,[r,b[1]-.105,b[2]],[l,a[1]-.105,a[2]]);
+          quad(look?.private?0x8e4936:0x486266,a,b,[r,b[1]-.105,b[2]],[l,a[1]-.105,a[2]]);
           panel(0xd5bb87,(l+r)/2,(a[1]+b[1])/2-.077,1.37,.317,.019);
         }
         for (const x of [k*.532,k*2.022]) {
@@ -329,7 +343,7 @@
           box(rock,x,.063,1.32,.11,.126,.11);
           beam(wood,[x,.736,1.32],[x,1.058,1.002],.044);
         }
-        lantern(k*1.84,.76,1.398);
+        lantern(k*1.84,.76,look?.private?1.373:1.398);
         box(wood,center,.209,1.052,1.318,.415,.515);
         box(0xb3855a,center,.433,1.052,1.364,.072,.567);
         for (let i=-2;i<=2;i++) {
@@ -718,6 +732,84 @@
         beam(wood,[x,.683*r,z],[u,y,v],.055*r);
         for(let j=0;j<4;j++)ball([0x858956,0xaaa05e,0xd5ac51,0xe2bb69][j],
           u+.132*r*Math.sin(j*2),y+j*.061*r,v+.137*r*Math.cos(j*2),.438*r,.392*r,.363*r);
+      }
+    }
+
+    // 新政局的住家只在绘制时分级。封门的木闩、民营的菱纹幌子均随屋体旋转。
+    function doorBar(z) {
+      box(oak,0,.695,z,.776,.113,.063);
+      for(const k of sides)box(ink,.222*k,.694,z,.052,.171,.104);
+      box(ink,0,.613,z+.047,.077,.133,.038);
+      box(brass,0,.571,z+.049,.137,.087,.061);
+    }
+    function privateSign(shop) {
+      const x=shop?2.241:-1.21,z=shop?1.162:1.399,h=shop?1.902:1.134;
+      const poleX=x+(shop?-.194:.194);
+      cylinder(wood,poleX,h/2,z,.048,h,.048);
+      box(rock,poleX,.094,z,.128,.188,.134);
+      box(wood,x,h-.056,z,.516,.047,.053);
+      const y=h-.341;
+      box(teal,x,y,z,.293,.547,.034);
+      for(const k of sides){
+        box(brass,x,y+.213*k,z,.294,.022,.039);
+        for(const i of sides)beam(amber,[x+k*.101,y,z],[x,y+.146*i,z],.042);
+      }
+    }
+    function residence({level,vacant}) {
+      const tower=level===3,frame=tower?brick:wood;
+      yard(3,3);
+      enclosure(3,3,.81,tower?.638:.513,tower?lime:cream);
+      if(tower){
+        // 绣楼的朱栏挑出下檐，楼上留出一圈走马廊。
+        local(0,.056,-.412,0,()=>{
+          hall(2.046,1.153,1.505,{raised:true,frame,wall:lime,roofHeight:.574});
+          box(wood,0,1.8,0,1.727,.73,1.116);
+          box(ink,0,2.024,0,2.4,.12,1.65);
+          local(0,1.918,0,0,()=>hall(1.806,1.132,1.489,{raised:true,frame,tone:teal,wall:lime,roofHeight:.829}));
+          railing(2.36,1.56,2.074,.317,frame);
+          for(const k of sides){
+            for(const j of sides) {
+              const x=k*1.071,z=j*.713;
+              box(frame,x,2.721,z,.075,1.305,.077);
+              box(oak,x,3.287,z,.154,.112,.123);
+              box(brass,x,2.192,z,.089,.049,.089);
+            }
+            if(!vacant){
+              lantern(k*1.041,3.02,.814);
+              const x=k*.633;
+              panel(red,x,2.062,.853,.354,.558);
+              for(const j of sides){
+                panel(amber,x,2.062+j*.209,.856,.354,.031);
+                for(const i of sides)beam(amber,[x+.115*i,2.062,.861],[x,2.062+.134*j,.861],.024);
+              }
+              for(let j=-1;j<=1;j++)box(brass,x+j*.113,1.751,.854,.028,.089,.027);
+            }
+          }
+        });
+        stairs(0,.274,.747);
+        garden(.875,.824,.627);
+      }else{
+        // 正房靠北，左右两厢的门相对，三片瓦顶之间能望见天井。
+        local(0,.063,-.752,0,()=>hall(2.127,.719,1.627,{wall:cream,roofHeight:.823}));
+        for(const k of sides)local(k*.942,.065,.527,-k*pi*.5,()=>
+          hall(.89,.397,1.116,{wall:lime,tone:slate,bays:1,roofHeight:.419}));
+        stairs(0,-.296,.67);
+      }
+      // 门罩和两侧柱脚按小院尺度单做，空置时关上门扇、落锁。
+      const h=tower?1.297:1.101;
+      for(const k of sides){
+        box(frame,k*.403,h*.5,1.29,.112,h,.123);
+        box(rock,k*.403,.133,1.29,.167,.264,.174);
+        if(vacant)box(wood,k*.175,h*.495,1.295,.343,h-.157,.063);
+        else lantern(k*.438,h-.292,1.375);
+      }
+      box(frame,0,h-.107,1.295,1.041,.152,.147);
+      box(amber,0,h-.138,1.375,.872,.028,.014);
+      roof(h,1.237,1.214,.419,.284,tower?teal:tile);
+      if(vacant)doorBar(1.363);
+      else {
+        urn(-.473,.064,.674,.297);
+        urn(-.492,.064,.927,.216);
       }
     }
     function well() {
@@ -1148,13 +1240,15 @@
       stairs(0,-.749,1.208,.492);
     }
 
-    function geometry(kind,banks) {
+    function geometry(kind,banks,look) {
       vertices=[]; colors=[]; courses=[];
-      if (kind==='house' || kind==='shop') dwelling(kind==='shop');
+      if (kind==='house' && look?.level>1) residence(look);
+      else if (kind==='house' || kind==='shop') dwelling(kind==='shop',look);
       else if (kind==='canal') canal(banks);
       else ({ gate, wall, farm, tree, road, bridge,
         well, clinic, school, workshop, watch, granary, post:postHouse, guild,
         bazaar, academy, depot, court, inspect, customs, fort })[kind]();
+      if (look?.private) privateSign(kind==='shop');
       const geo = new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -1186,8 +1280,16 @@
             if (alongX!==alongZ) rotation=(kind==='bridge' ? alongX : alongZ) ? 1 : 0;
           }
         }
-        const id=kind+banks;
-        if (!batches.has(id)) batches.set(id,{geo:geometry(kind,banks),rows:[],mesh:null});
+        // 只按外观分批，入住 1 户和 8 户共用一份几何。旧图册无住户字段，沿用旧模型。
+        let look,id=kind+banks;
+        if (kind==='house' && (item.level!=null || item.occupied!=null || item.private)) {
+          look={level:item.level===3?3:item.level===2?2:1,vacant:item.occupied===0,private:!!item.private};
+          id+=':'+look.level+(look.vacant?':empty':'')+(look.private?':private':'');
+        } else if (kind==='shop' && item.private) {
+          look={private:true};
+          id+=':private';
+        }
+        if (!batches.has(id)) batches.set(id,{geo:geometry(kind,banks,look),rows:[],mesh:null});
         batches.get(id).rows.push({x,z,rotation});
       }
       for (const item of items) {

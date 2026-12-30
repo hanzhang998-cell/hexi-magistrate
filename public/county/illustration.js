@@ -58,7 +58,9 @@ function countyIllustration(canvas,terrain,cam) {
     const grid=new Map(items.map(item=>[item.z*1000+item.x,item.tool]))
     for(const item of items){
       const {tool:kind,x,z}=item
-      if(compounds.has(kind)){compound(item);continue}
+      if(compounds.has(kind)||kind==='house'&&(item.level!=null||item.occupied!=null||item.private)){
+        compound(item);continue
+      }
       let rotation=item.rotation
       if(kind==='wall'||kind==='bridge'){
         const match=(i,j)=>[kind,kind==='wall'?'gate':''].includes(grid.get((z+j)*1000+x+i))
@@ -369,9 +371,9 @@ function countyIllustration(canvas,terrain,cam) {
     path(crest.map(pt=>lift(pt,.055)),null,'#998575',weight*.94)
   }
 
-  function storefront(p,w,d,front,label,upper){
+  function storefront(p,w,d,front,label,upper,privateShop){
     const f=(x,y)=>p(x,d*front*.988,y), r=w*.764
-    const cloth=pick(['#527576','#66888a','#a96a4f','#ae884e'])
+    const cloth=privateShop?'#b7603e':pick(['#527576','#66888a','#a96a4f','#ae884e'])
     const top=(x,t)=>p(x* r,front*d*(.664+.33*t),1.417-.26*t-.054*Math.sin(t*Math.PI))
     if(detail){
       const counter=(x,z,y)=>p(x,front*d*.877+z,y)
@@ -403,6 +405,7 @@ function countyIllustration(canvas,terrain,cam) {
     }
     line(top(-1,1),top(1,1),'#e5c297',Math.max(.7,scale*.038))
     if(!upper)plaque(f,label,1.146,Math.min(.661,r*.66))
+    if(privateShop)privateSign(shift(p,2.241,1.162),1.902,-1)
   }
 
   // 院落只占一份地籍。分开排序堂屋、前后院墙和院中器物，避免转过屋角时远墙盖住近屋。
@@ -549,6 +552,96 @@ function countyIllustration(canvas,terrain,cam) {
     line(f(.18,.717),f(.38,1.046),ink,stroke(.053))
     spot(f(.5,.976),scale*.026,scale*.026,ink)
   }
+  function privateSign(p,h,dir){
+    const f=(x,y)=>p(x,0,y)
+    line(f(.194*dir,0),f(.194*dir,h),wood,stroke(.051))
+    line(f(-.254,h-.056),f(.254,h-.056),wood,stroke(.046))
+    path(faceRect(f,0,h-.611,.146,.547),teal,ink,stroke(.018))
+    path([f(0,h-.201),f(.103,h-.341),f(0,h-.482),f(-.103,h-.341),f(0,h-.201)],null,gold,stroke(.026))
+    if(detail)for(const y of [.13,.554])line(f(-.146,h-y),f(.146,h-y),gold,stroke(.022))
+  }
+  function houseDoor(f,vacant,h){
+    if(vacant){
+      line(f(-.382,.698),f(.382,.698),'#b08559',stroke(.105))
+      for(const k of sides)line(f(.217*k,.613),f(.217*k,.781),ink,stroke(.051))
+      path(faceRect(f,0,.505,.068,.123),gold,ink,stroke(.021))
+    }else for(const k of sides){
+      line(f(.43*k,h+.073),f(.43*k,h-.221),wood,stroke(.022))
+      lantern(f,.43*k,h-.296,.116)
+    }
+  }
+  // 以实景同一组前院、厢房和正堂的中心点参与全图遮挡排序。
+  function residence(item,put,enclose){
+    const vacant=item.occupied===0,tower=item.level===3
+    if(item.private)put(-1.21,1.399,p=>privateSign(p,1.134,1))
+    if(tower||item.level===2){
+      enclose(.41)
+      if(tower){
+        put(0,-.412,p=>{
+          const front=near(p)>0
+          block(p,1.023,.577,0,1.561,'#e5ccad','house',front)
+          roof(p,1.329,.886,1.561,.574,'house',slate)
+          block(p,.863,.558,1.664,.368,wood)
+          block(p,1.105,.754,1.973,.087,ink)
+          block(p,.903,.566,1.995,1.468,'#f0dcbf','yamen',false)
+          for(const k of sides){
+            const x=k*1.037,z=near(p)*.702
+            line(p(x,z,2.043),p(x,z,3.518),red,stroke(.066))
+          }
+          if(front&&!vacant){
+            const f=(x,y)=>p(x,.816,y)
+            for(const k of sides){
+              line(f(k*1.041,3.584),f(k*1.041,3.181),wood,stroke(.026))
+              lantern(f,k*1.041,3.073,.111)
+              const x=.633*k
+              path(faceRect(f,x,1.832,.177,.541),red,ink,stroke(.016))
+              path([f(x,2.236),f(x+.115,2.1),f(x,1.968),f(x-.115,2.1),f(x,2.236)],null,gold,stroke(.022))
+              line(f(x-.177,1.869),f(x+.177,1.869),gold,stroke(.031))
+            }
+          }
+          roof(p,1.207,.876,3.463,.829,'yamen',jade)
+        })
+        put(.875,.824,p=>tree(p,.291))
+      }else{
+        put(0,-.752,p=>{
+          block(p,1.063,.36,0,1.69,'#e4c593','house',near(p)>0)
+          roof(p,1.368,.645,1.69,.823,'house')
+        })
+        for(const k of sides)put(k*.942,.527,p=>{
+          block(p,.445,.199,0,1.181,'#e9d8bd','house',near(p)>0)
+          roof(p,.75,.484,1.181,.419,'house',slate)
+        },-k)
+      }
+      put(0,1.237,p=>{
+        const h=tower?1.297:1.101,frame=tower?red:wood
+        const f=(x,y)=>p(x,.136,y)
+        if(vacant)block(p,.35,.063,0,h-.1,wood)
+        for(const k of sides){
+          line(f(k*.403,0),f(k*.403,h),frame,stroke(.119))
+          line(f(k*.403,0),f(k*.403,.239),'#af9478',stroke(.171))
+        }
+        line(f(-.51,h-.107),f(.51,h-.107),frame,stroke(.153))
+        if(near(p)>0)houseDoor(f,vacant,h)
+        roof(p,.607,.21,h,.284,'house',tower?jade:undefined)
+      })
+    }else put(0,-.14,p=>{
+      const front=near(p)>0
+      block(p,1.1,.94,0,1.45,'#edc99f','house',front)
+      roof(p,1.44,1.21,1.45,.843,'house',slate)
+      if(!front)return
+      const f=(x,y)=>p(x,1.318,y)
+      houseDoor(f,vacant,1.45)
+      if(vacant||!detail)return
+      line(f(-1.13,.667),f(-.43,.667),wood,stroke(.048))
+      for(const k of sides){
+        const x=-.772+k*.119,u=-.772+k*.276
+        line(f(u,0),f(u,.704),wood,stroke(.037))
+        path(faceRect(f,x,.258,.103,.41),k<0?teal:gold)
+        line(f(x-.103,.311),f(x+.103,.311),'#f5dbac',stroke(.029))
+        spot(f(.924+k*.133,.167),scale*.113,scale*.137,'#995839')
+      }
+    })
+  }
   function compound(item){
     const {tool,rotation}=item, angle=rotation*Math.PI/2,c=Math.round(Math.cos(angle)),s=Math.round(Math.sin(angle))
     const w=(s?item.d:item.w)*.5,d=(s?item.w:item.d)*.5
@@ -608,6 +701,7 @@ function countyIllustration(canvas,terrain,cam) {
     const main=(z,...attrs)=>put(0,z,p=>hall(p,...attrs))
     const flag=(x,z,tone,h=1.88,k=1)=>put(x,z,p=>standard(p,tone,h,k))
     const stack=(x,z,n,tone)=>put(x,z,p=>cargo(p,n,tone))
+    if(tool==='house')return residence(item,put,enclose)
     if(tool==='well')put(0,0,well)
     if(tool==='clinic'){
       main(-.453,1.39,.955,1.51,'house','医馆',jade)
@@ -1349,7 +1443,7 @@ function countyIllustration(canvas,terrain,cam) {
         for(const k of sides)lantern(f,k*w*.696,height-.47)
         plaque(f,label,height-.325,w*.5)
       }
-      if(shop)storefront(p,w,d,front,label||'商铺',floors===2)
+      if(shop)storefront(p,w,d,front,label||'商铺',floors===2,item.tool==='shop'&&item.private)
     }
     if(kind==='mill'){
       animated=true

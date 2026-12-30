@@ -49,12 +49,13 @@ function countyPortraits(){
     brush.putImageData(image,0,0);
     return page;
   }
-  function draw(canvas,tool){
-    if(!cache.has(tool)){
-      preview.sync([{tool,x:0,z:0,rotation:0}]);
-      cache.set(tool,project(group.children.find(m=>m.visible).geometry));
+  function draw(canvas,tool,look){
+    const key=look?[tool,look.level,look.occupied===0,!!look.private].join('/'):tool;
+    if(!cache.has(key)){
+      preview.sync([{tool,x:0,z:0,rotation:0,...look}]);
+      cache.set(key,project(group.children.find(m=>m.visible).geometry));
     }
-    const source=cache.get(tool);
+    const source=cache.get(key);
     canvas.width=source.width;canvas.height=source.height;
     canvas.getContext('2d').drawImage(source,0,0);
   }

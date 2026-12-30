@@ -21,7 +21,8 @@
   function start(scenario='town',origin='scholar',terrainAt=()=>null,selection=null){
     if(!Object.hasOwn(stories,scenario)||!Object.hasOwn(origins,origin))throw Error('无此出身或剧本');
     const frontier=selection===null?null:ReignFrontier.init(scenario,selection);
-    const model=CountyBuild.create(frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt);
+    const ground=frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt;
+    const model=CountyBuild.create(ground);
     const [, ,privateMoney,influence,bonus]=origins[origin];
     const s={scenario,origin,privateMoney,influence,year:1,day:1,turn:1,money:1280,grain:860,trust:68,
       order:70,defense:60,homes:436,merit:60,tax:'normal',drought:false,rank:0,fails:0,ending:'',
@@ -64,16 +65,28 @@
     function day(){
       if(s.review||s.ending)return false;
       const status=s.water.status,prior=s.petitions.length,reply=s.reply,grant=s.water.grantAt,deadline=s.water.deadline,rotate=s.water.rotateUntil;
+      let renovated=false;
       for(const [key,m] of Object.entries(modules)){
-        const b=balance();
+        const b=balance(),homes=s.homes;
         m.daily(s,log);
         settle(b,{water:'渠务及磨税',economy:'田市与官仓',office:'衙署与家计',career:'考核'}[key]);
+        if(s.living&&homes!==s.homes){
+          const reason=key==='economy'?(s.homes>homes?'民生安定，迁入本县':
+            homes>ReignEconomy.capacity(s)?'居所不足，迁往外县':'生计艰难，离开本县'):'衙署安置来户';
+          ReignBorough.reconcile(s,model,ground,log,reason);
+        }
+        // 先处理迁入和衙署安置，再收取租金。年考读取结算后的收支和人口。
+        if(s.living&&key==='office'){
+          const start=balance();
+          renovated=ReignBorough.daily(s,model,ground,log,census);
+          settle(start,'官宅收租');
+        }
       }
       const finished=frontier&&ReignFrontier.daily(s,log);
       ReignEconomy.irrigate(s);
       ticks++;
       if(s.review)return true;
-      const pause=!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
+      const pause=renovated||!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
         reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
       s.turn++;s.day++;
       return pause;
@@ -121,7 +134,9 @@
       if(s.ending||s.review&&subject!=='career')return false;
       const b=balance(),rank=s.rank,review=!!s.review;
       let label;
-      if(subject==='build'){
+      if(subject==='living'){
+        if(!(label=ReignBorough.act(s,model,ground,id,log)))return false;
+      }else if(subject==='build'){
         if(!construct(id))return false;
         label='营造 · '+CountyBuild.tools[id[0].tool].name;
       }else if(subject==='frontier'){
@@ -140,6 +155,10 @@
         if(!option||option.disabled||!m.act(s,id,log))return false;
         label=option.title;
       }
+      if(s.living&&subject!=='living'&&(subject==='build'||subject==='city'||subject==='frontier'||
+          s.living.people.length+s.families.length!==s.homes)){
+        ReignBorough.reconcile(s,model,ground,log,subject==='case'?'县衙受理安置':undefined);
+      }
       if(rank>s.rank&&s.rank===0){
         const c=s.petitions.find(c=>c.kind==='cut');
         if(c){s.petitions.splice(s.petitions.indexOf(c),1);s.reply=s.turn+12;log('卸州印，未结截水案移交新任知州。')}
@@ -155,7 +174,13 @@
       if(frontier)return JSON.stringify({version:'hexi-reign-2',scenario,origin,seed:frontier.seed,site:frontier.site,ticks,journal});
       return JSON.stringify({version:'hexi-reign-1',scenario,origin,ticks,journal});
     }
-    return {s,model,act,advance,quote,file};
+    return {s,model,ground,act,advance,quote,file};
+  }
+  // 立籍是首道政令。旧任职档未曾立籍时，重演不会在往年凭空加盖民宅或追收租银。
+  function inaugurate(...args){
+    const game=start(...args);
+    game.act('living','register');
+    return game;
   }
   function load(json,terrainAt){
     const x=JSON.parse(json);
@@ -173,5 +198,5 @@
     }
     move(x.ticks);return game;
   }
-  root.Reign={start,load,stories,origins,costs,date,modules};
+  root.Reign={start,inaugurate,load,stories,origins,costs,date,modules};
 })(globalThis);

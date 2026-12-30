@@ -1,0 +1,84 @@
+/* PC 户籍册。长名册独立滚动，选中的宅院始终与户号同页。 */
+#folio.borough{
+  width:min(998px,95vw);padding:23px 29px 26px;
+  background:linear-gradient(125deg,#fff5dc,#f1deb9 90%),#f3e0b9;
+  --line:#b0905b70;--soft:#72430e10;--green:#304f44;
+}
+.borough .cross{position:sticky;float:right;top:0;margin:-3px -12px -30px 0;z-index:2;background:#f4e4c5;border:1px solid #aa8358}
+.borough h2{margin:4px 0 0;padding-bottom:6px;font-size:26px}
+.bh-header,.bh-totals,.bh-line,.bh-row,.bh-find,.borough .bh-tabs,.bh-tenants{display:flex;align-items:center}
+.bh-header{justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:10px 0}
+.borough .bh-tabs{gap:3px}
+.bh-btn{font:bold 15px/1.5 var(--kai);border:1px solid #aa8459;padding:7px 12px;background:#fff9ec73;color:#563d21;white-space:nowrap}
+.bh-primary{background:#983a27;color:#fff3d4;border-color:#833322}
+.borough .bh-tabs button{font-size:17px;letter-spacing:.1em;border-color:transparent;background:none;padding:8px 16px}
+.borough .bh-on,.borough .bh-tabs .bh-on{opacity:1;background:var(--green);color:#fff0ce;border-color:var(--green)}
+#arrival .front-options button{font-size:15px;letter-spacing:.035em}
+#arrival .front-options button:first-child{flex:1.34}
+#arrival .front-options [data-reign=neighborhood]{color:var(--red);background:#fff2d5;border-color:#b46b48}
+.bh-btn:enabled:hover,.bh-option:enabled:hover,.bh-move:enabled:hover{box-shadow:inset 0 0 0 2px #ab622e}
+.bh-totals>div{display:grid;justify-items:center;padding:0 16px;border-left:1px solid var(--line)}
+.bh-totals small{font:13px/1.4 system-ui,sans-serif;letter-spacing:.06em;color:#755939}
+.bh-totals strong{font:600 21px/1.18 Georgia,serif;color:var(--green)}
+.bh-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.16fr);gap:34px;align-items:start}
+.bh-grid>div{min-width:0}
+.bh-home .bh-grid{grid-template-columns:minmax(236px,.53fr) minmax(0,1fr)}
+.bh-section{margin-top:13px;min-width:0}
+.bh-section h3{margin:0 0 7px;color:var(--green);font-size:19px;letter-spacing:.08em;line-height:1.7;border-bottom:1px solid var(--line);padding-bottom:4px}
+.bh-stamp{float:right;font:700 14px/1.5 var(--kai);border:1px solid;color:#973725;padding:2px 8px;letter-spacing:.15em}
+.bh-line,.bh-find,.bh-tenants{gap:7px;flex-wrap:wrap;margin-top:9px}
+.bh-line>*{flex:auto}
+.bh-row{justify-content:space-between;padding:6px 4px;gap:8px;font:14px/1.55 system-ui,sans-serif;color:#60482e}
+.bh-row:nth-child(even){background:#ab69200c}
+.bh-row strong{color:#2d493d;text-align:right}
+dialog .bh-note,dialog .bh-warn{font:14px/1.65 system-ui,sans-serif;color:#59442d;margin:8px 0}
+dialog .bh-warn{color:#953824;font-weight:bold}
+.bh-list{overflow:auto;scrollbar-color:#b8925e #c5a2632e;scrollbar-width:thin;overscroll-behavior:contain}
+.bh-option,.bh-move{width:100%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;padding:9px 13px;border-bottom:1px solid var(--line);gap:2px}
+.bh-move:disabled{opacity:.85}
+.bh-option strong,.bh-move strong{font-size:16px;color:#324938}
+.bh-option span,.bh-move span{font:13px/1.55 system-ui,sans-serif;color:#684b30}
+.bh-option[aria-pressed=true]{background:linear-gradient(90deg,#dfbc7b6e,#dbbd802a);box-shadow:inset 4px 0 #a33c24}
+.bh-option[aria-pressed=true] strong{color:#983822}
+.bh-houses,.bh-people{height:min(41vh,380px)}
+.bh-people{margin-top:6px;max-height:36vh}
+.bh-moves{max-height:min(50vh,452px)}
+.bh-zones{max-height:86px}
+.bh-plate{display:grid;grid-template-columns:minmax(0,2fr) minmax(124px,1fr);gap:13px;align-items:center}
+#bhMap{width:100%;box-shadow:0 0 0 1px #a6825a;cursor:crosshair}
+.bh-key{display:block;font:14px/1.85 system-ui,sans-serif}
+.bh-key:before{content:'';display:inline-block;width:10px;height:10px;margin-right:9px;background:#c84923}
+.bh-key:nth-child(2):before{background:#427968}
+.bh-key:nth-child(3):before{background:#896c9f}
+.bh-plate p.bh-note{font-size:13px;margin:4px 0}
+.bh-lots .bh-option{padding:6px 9px}
+.bh-plate~.bh-list{max-height:65px}
+.bh-lots{max-height:min(18vh,148px)}
+.bh-trace{max-height:16vh}
+.bh-trace p{font-size:13px;margin:3px 0}
+.bh-card{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center;gap:12px}
+canvas[data-model]{display:block;max-width:100%;width:230px;height:auto;margin:0 auto;background:radial-gradient(ellipse,#c8984940,transparent 72%)}
+.bh-tenants{max-height:210px;overflow:auto}
+.bh-tenants button{font-size:14px;padding:5px 10px}
+.bh-find input,.borough select{min-width:0;border:1px solid #b3915c;font:14px/1.5 system-ui,sans-serif;color:#304a40;background:#fff7e3;padding:8px}
+.bh-find input{flex:1;width:100px;user-select:text}
+.bh-receipt{margin-top:12px;padding:8px 14px;background:#304e43;color:#fff5d8;font-size:15px}
+@media(max-height:780px),(max-width:960px){
+ #folio.borough{padding:14px 22px 17px}
+ .borough .bh-tabs button{font-size:15px;padding:7px 10px}
+ .bh-totals>div{padding:0 10px}
+ .bh-grid{gap:18px}
+ .bh-section{margin-top:9px}
+ .bh-section h3{font-size:17px;line-height:1.55;margin-bottom:4px}
+ .bh-row{padding-block:4px}
+ .bh-btn{padding:6px 9px;font-size:14px}
+ .bh-card canvas{max-height:128px;object-fit:contain}
+ .bh-option{padding:7px 9px}
+ .bh-line{gap:5px;margin-top:6px}
+}
+@media(max-height:740px){
+ .bh-header{padding:6px 0}
+ .borough h2{font-size:23px}
+ .borough p.bh-note,.borough p.bh-warn{margin:5px 0}
+ .bh-receipt{margin-top:6px;padding:4px 10px}
+}

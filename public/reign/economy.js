@@ -33,7 +33,8 @@
   const round = n => Math.round(n*100)/100;
   const clamp = (n,lo,hi) => Math.max(lo,Math.min(n,hi));
   const built = (s,k) => s.buildings[k] || 0;
-  const capacity = s => s.market.housing + built(s,'house')*8 + (s.city?.extraHomes||0) + (s.frontier?.shade||0)*2;
+  const capacity = s => s.living?ReignHomes.capacity(s):
+    s.market.housing + built(s,'house')*8 + (s.city?.extraHomes||0) + (s.frontier?.shade||0)*2;
   const count = (s,k) => clamp(Math.floor(built(s,k)),0,facilities[k].limit);
   const running = (s,k) => s.market.services?Math.min(s.market.services.byKind[k]||0,count(s,k)):0;
   const guarded = s => s.turn < s.market.guardUntil;
@@ -454,7 +455,8 @@
       '全县'+s.homes+'户，可容'+capacity(s)+'户。田籍120户，'+hungry.length+'户断粮。',
       '市存'+Math.floor(m.stock)+'石。'+(m.open?'互市开放':'互市停办')+
         (guarded(s)?'，护送还余'+(m.guardUntil-s.turn)+'日':'')+'。今岁到货'+m.arrivals+'石，改道'+m.diverted+'队。',
-      '上月税入'+book.monthRevenue+'两，实支'+book.monthExpense+'两。今岁税入'+book.revenue+
+      (s.living?'上月税租合计':'上月税入')+book.monthRevenue+'两，实支'+book.monthExpense+'两。'+
+        (s.living?'今岁税入'+(book.revenue-(book.rentRevenue||0))+'两、官租'+(book.rentRevenue||0):'今岁税入'+book.revenue)+
         '两，本署支银'+book.expense+'两。',
       '本署入仓'+book.grainIn+'石，支粮'+book.grainOut+'石。五月、九月末各收一季，按生长期得水计产。',
       '上月单日最多'+book.monthPeak+'户断粮，本月至今最多'+m.peak+'户。每旬结算卖粮款与工钱。'

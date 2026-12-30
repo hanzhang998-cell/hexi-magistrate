@@ -2,7 +2,16 @@
 
 开发目标是 Steam 离线单机，目前可运行的是浏览器原型。
 
-## 当前接续点 · PC 开荒筑城
+## 当前接续点 · PC 住户与街坊
+
+分支 `dev/hexi-households` 从 `2f557b1` 接续。按[试玩指南](public/reign/README.md)打开任职模式，选「街坊试局 → 街坊渐盛」并按 H。先读[住户街坊验收](docs/河西守令/住户街坊验收.md)和[全项目计划](docs/河西守令/全项目执行计划.md)。继续只做 PC。
+
+1. 新任职进入 `Reign.inaugurate`。旧档仍从 `Reign.start` 按日期重放，只有遇到立籍政令才加入住户、民资与宅院。新改动须保留两种入口、立籍前的历史和三套自动档。
+2. 户口以县级经济为准。任何增减都要同步 `public/reign/borough.js`，县内迁居不改总户数。住房和租金在 `households.js`，民间择地和资金在 `private-works.js`，地籍由两套渲染共用。不要把民资、官员私银和县库混用。
+3. 改规则前跑 `npm test` 和 `npm run test:borough`，核对三份试局。需要更新试局才运行 `npm run samples:borough` 并检查变动。两种 PC 渲染都要跑 `tests/borough-browser.cjs`，命令见试玩指南。
+4. 下一段 8D 先让地权在建房前后连续可查，把收购补偿落实到具体权利人，再细化商铺雇工和教育。保留待建地、城防线、已住户和旧契约回放。
+
+## PC 开荒筑城记录
 
 分支 `dev/hexi-frontier` 从 `90f56ae` 接续。先读[本轮验收](docs/河西守令/开荒城防验收.md)、[全项目计划](docs/河西守令/全项目执行计划.md)与[试玩指南](public/reign/README.md)。只推进 PC 键鼠。用 `npm start` 进入 [任职模式](http://127.0.0.1:8080/county/?play)，点「荒村起家 · 勘图」，河湾 1731 号落脚，按 F。
 

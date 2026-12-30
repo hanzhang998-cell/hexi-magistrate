@@ -1,6 +1,7 @@
 'use strict';
 function countyIcons(){
   const paths={
+    residents:'M4 5h24v22H4zM8 5v22M21 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM12 22c0-7 12-7 12 0Zm-10-12h4m-4 6h4m-4 6h4',
     pin:'M16 29C12 23 6 18 6 12a10 10 0 1 1 20 0C26 18 20 23 16 29ZM20 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z',
     down:'m6 11 10 10 10-10',undo:'M12 6 4 14l8 8M4 14h15q9 0 9 11',redo:'m20 6 8 8-8 8M28 14H13q-9 0-9 11',
     book:'M16 8Q11 4 3 6v19q7-2 13 2 6-4 13-2V6Q21 4 16 8v19M8 11v9M20 12l5-1m-5 5 5-1',

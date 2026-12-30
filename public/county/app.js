@@ -26,10 +26,10 @@ function openCounty(){
     clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,2100);
   }
   function hideInfo(){info.hidden=true}
-  function sync(){
+  function sync(scene){
     book?.label();
     lastScene='';
-    const items=model.items();
+    const items=governing?ReignBorough.decorate(scene||reign?.displayState,model.items()):model.items();
     graphics.sync(items);atlas.sync(items);
     $('#undo').disabled=!work.back.length;
     $('#redo').disabled=!work.forward.length;
@@ -121,7 +121,7 @@ function openCounty(){
   function inspect({x,z}){
     if(returnView)return;
     const item=model.at(x,z),place=terrain.at(x,z);
-    if(reign?.inspect(item?null:place))return;
+    if(reign?.inspect(item?null:place,item))return;
     const free=model.plan('road',x,z).ok;
     const water=model.plan('bridge',x,z).ok;
     const coord=(x<0?'西':'东')+Math.abs(x)+'　'+(z<0?'北':'南')+Math.abs(z);
@@ -169,7 +169,7 @@ function openCounty(){
     }catch{notify('浏览器未允许全屏')}
   };
   function modal(title,contents,wide=false){
-    folio.classList.remove('dossier','catalogue','survey');
+    folio.classList.remove('dossier','catalogue','survey','borough');
     controls.reset();hideInfo();$('#toast').hidden=true;
     folio.classList.toggle('wide',wide);
     $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
@@ -199,7 +199,7 @@ function openCounty(){
       '<p><b>游览</b>　拖动或 WASD 平移，滚轮缩放。右键左右拖动转向、上下拖动调俯角。Q / E 也能转向，点「北」归正。</p>'+
       '<p><b>寻路</b>　点地名或按 M 打开舆图。在营造栏点「建筑近赏」看门楼、店铺和村舍，用左右箭头切换，Esc 回到原位。</p>'+
       '<p><b>营造</b>　点「营造总册」选建筑，自动寻址或自行选址。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
-      '<p><b>触屏</b>　单指拖动，双指捏合、平移或旋转。营造时单指松开'+(governing?'核价，盖印后落成。':'即落成。')+'</p>'+
+      (governing?'<p><b>户籍</b>　按 H 查宅院、迁居、招徕与民营。可在实景点民居查看租户。开荒局按 F 筹办城防。</p>':'')+
       (governing?'<p><b>任职</b>　点「书案」受理来报，选择「下一事」快进至关键日期。时间在批阅时暂停。营造需要动用库银，盖印后不能撤销。书册可存档、读档或另行赴任。</p>':'<p><b>图册</b>　右键单击或 Esc 退出营造。Ctrl + Z 撤销，Ctrl + Y 重做。工程自动保存到本机，可用书册按钮导出。</p>')+
       (primary.flat?'<p>设备未启用 WebGL，当前显示平面舆图。</p>':
         '<footer><button id="renderMode" class="action">'+(graphics.flat?'切换至立体街巷':'切换至轻量平面舆图')+'</button></footer>'));

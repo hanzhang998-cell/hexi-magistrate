@@ -2,9 +2,9 @@
 function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   const $=s=>document.querySelector(s);
   const fields=reignFields(terrain,cam,$('#overlay'));
-  const normal='hexi.reign.v1.',trial=normal+'city.';
+  const normal='hexi.reign.v1.',trial=normal+'city.',quarter=normal+'borough.';
   let key=normal;
-  const tabs={desk:['书案','book'],water:['水利','canal'],fields:['田籍','farm'],economy:['市易','shop'],office:['官署','gate'],build:['营造','house'],career:['仕途','north'],log:['县志','map']};
+  const tabs={desk:['书案','book'],water:['水利','canal'],fields:['田籍','farm'],housing:['户籍','residents'],economy:['市易','shop'],office:['官署','gate'],build:['营造','house'],career:['仕途','north'],log:['县志','map']};
   const effects={house:'增容 8 户，还可安顿来投的匠户。',shop:'增加商队备货和商税。',farm:'增加本县收成。',road:'每六段缩短商旅运程，并缓解治安流失。',
     canal:'缓解缺水田的减产，至多计 24 段。东渠水案另办。',bridge:'缩短商旅运程，桥险时可以借道。',tree:'栽植胡杨，点缀街巷。',wall:'增益守备，六段可抵消每月城防损耗。',gate:'可抵四段城墙的守备。',erase:'只拆自建地物，不退还原有工料。'};
   let memory=null,yearIndex=0;
@@ -26,8 +26,11 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   countyIcons();
   const btn=(command,title,cls='',extra='')=>'<button data-reign="'+command+'" class="'+cls+'" '+extra+'>'+title+'</button>';
   const frontier=frontierDesk({terrain,cam,model,ui,modal,folio,change,game:()=>game,
-    start:(story,origin,selection)=>setWorld(Reign.start(story,origin,terrain.kind,selection)),
+    start:(story,origin,selection)=>setWorld(Reign.inaugurate(story,origin,terrain.kind,selection)),
     fly,pause:()=>{speed=0;paint()},endBuild,advance});
+  const housing=boroughDesk({game:()=>game,modal,folio,fly,cam,change,advance,beginBuild,endBuild,plan,
+    pause:()=>{speed=0;paint()},fields:()=>show('fields')});
+  $('#desks [data-reign=housing]').title='户籍与街坊（H）';
   const foot=(...items)=>'<footer>'+items.map(([id,label,main])=>btn(id,label,'action'+(main?' primary':''))).join('')+'</footer>';
   const paragraphs=rows=>rows.map(p=>'<p>'+p+'</p>').join('');
   const posted=()=>s.petitions[0];
@@ -50,7 +53,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       <label>出身<select id="origin">${options(Reign.origins)}<option value="random">随缘</option></select></label></div>
       <p class="premise"></p>
       <div class="begin">${cont?btn('load:auto','继续任职','primary'):''}${btn('start','执印赴任',cont?'':'primary')}${btn('import','读入存档')}</div>
-      <div class="front-options">${btn('pioneer','荒村起家 · 勘图 ›')}${btn('trials','城建试局 ›','trial-link')}</div>
+      <div class="front-options">${btn('pioneer','荒村起家 · 勘图 ›')}${btn('neighborhood','街坊试局 ›')}${btn('trials','城建试局 ›','trial-link')}</div>
       <small>一载十二月　·　随时暂停　·　可直达下一件大事</small>
     </div>`;
     const update=()=>{
@@ -83,10 +86,30 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       }
     }catch{key=normal;message('无法开局','未能复原这份试局，请重新选择。')}
   }
+  function neighborhood(id){
+    const previous=readSlot('auto',quarter);
+    if(!id){
+      const hints=['同街两座新宅，试试安置一户、调租和改建合院。','楼院与合院隔巷相望，到户籍查新铺的房契，或给下一批民建留地。','接手由无墙荒村发展而来的河湾新城，对照历年舆图，继续营造。'];
+      const entry=(id,name,desc)=>btn('quarter:'+id,'<strong>'+name+'</strong><span>'+desc+'</span>','trial-choice');
+      modal('街坊试局','<p>点民居或按 H 查户籍。试局单独留档，新试局替换上一次街坊试局的自动进度。</p>'+
+        (previous?entry('resume','继续街坊试局',slotName(previous)):'')+
+        ReignBoroughSamples.map(({title},i)=>entry(i,title,hints[i])).join(''));
+      return;
+    }
+    try{
+      const next=Reign.load(id==='resume'?previous:JSON.stringify(ReignBoroughSamples[id].game),terrain.kind);
+      key=quarter;
+      setWorld(next);
+      if(!s.review&&!s.ending){
+        if(id==='0'||id==='1')fly(['西北新坊',-6.65,-2.05,12.3,.38,.82]);
+        notify('点民居查住户 · 按 H 管理街坊');
+      }
+    }catch{key=normal;message('无法开局','请查验街坊试局存档。')}
+  }
   function display(next){
     terrain.setFrontier(next.s.frontier);
     if(!model.restore(next.model.items()))throw Error('建设地籍无法复原');
-    sync();
+    sync(next.s);
   }
   function recall(index){
     const years=[0,...s.career.years.map(row=>row.year)];
@@ -101,7 +124,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     $('#rewind').innerHTML='<div>'+btn('past','‹ 上年','',index===0?'disabled':'')+
       '<strong>'+(index?'第 '+past.year+' 年末':'上任之初')+'</strong>'+
       btn('later','次年 ›','',index===years.length-1?'disabled':'')+btn('present','回到当下')+
-      '</div><small>旧影 · '+past.homes+' 户　自建 '+model.items().length+' 处　'+ReignCity.level(past).name+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
+      '</div><small>旧影 · '+past.homes+' 户　自建 '+(model.items().length-(past.privateWorks?.lots.length||0))+' 处'+(past.living?'　民建 '+past.privateWorks.lots.length+' 处':'')+'　'+ReignCity.level(past).name+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
   }
   function present(){
     memory=null;
@@ -146,20 +169,21 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(w.status!=='settled')return ['water',{draft:'春耕缺水',divide:'闸下分水',balance:'续拨工款'}[w.status],ReignWater.summary(s),'mill'];
     if(s.day===181)return ['career','年中巡察', '预评已出，查看本年考目及短板。','court'];
     if(s.day===151||s.day===271)return ['fields',s.day===151?'夏粮入仓':'秋收已毕','本年已收 '+s.output+' 石。巡看田地，核对各户存粮。','south'];
-    if(s.day===31)return ['economy','首份月报','税入 '+s.finance.monthRevenue+' 两。现可调税、调粮、委派属官或修建新坊。','market'];
+    if(s.day===31)return ['economy','首份月报',(s.living?'税租合计 ':'税入 ')+s.finance.monthRevenue+' 两。现可调税、调粮、委派属官或修建新坊。','market'];
     return ['log','县中近况',s.log.at(-1).text,'court'];
   }
   function paint(){
     if(!s)return;
     frontier.update(s);
-    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===trial?'试局':s.homes+' 户');
-    const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','fields'],['粮价',s.price.toFixed(2),'','economy']];
+    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===normal?s.homes+' 户':key===trial?'试局':'街坊试局');
+    const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','housing'],['粮价',s.price.toFixed(2),'','economy']];
     $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
     const [id,title,desc,where]=task();
     $('#brief').innerHTML='<small>'+['春','夏','秋','冬'][Math.floor((s.day-1)/90)]+'　／　'+(s.drought?'旱年':'河西')+'　'+(posted()?'急报':'案头')+'</small><h2>'+title+'</h2><p>'+desc+'</p><div>'+btn(id,id==='log'?'翻阅县志':id==='career'?'查看考册':'开卷','primary')+btn('go:'+where,'赴现场 →')+'</div>';
     const locked=s.ending||s.review?'disabled':'';
     $('#timebar').innerHTML='<strong>'+date()+'</strong>'+btn('pause',speed?'暂停':'行时','',locked)+[1,2,5,10].map(n=>btn('speed:'+n,n+'×',n===speed?'lit':'',locked)).join('')+btn('next','下一事 ›','forward',locked);
     $('#desks [data-reign=desk]').classList.toggle('urgent',!!posted()||['balance','divide','draft'].includes(s.water.status));
+    $('#desks [data-reign=housing]').classList.toggle('urgent',!!s.living?.waiting.length);
     $('#file').classList.toggle('unsafe',failed);
     dirty();
   }
@@ -189,7 +213,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       const f=JSON.parse(raw);
       if(Number.isSafeInteger(f.ticks)&&Object.hasOwn(Reign.stories,f.scenario)){
         const site=f.version==='hexi-reign-2'?ReignFrontier.init(f.scenario,f):null;
-        const place=site?' · '+FrontierMap.sites[site.site].name+' '+site.seed:'';
+        const place=(site?' · '+FrontierMap.sites[site.site].name+' '+site.seed:'')+(f.journal?.some(r=>r[1]==='living'&&r[2]==='register')?' · 立籍':'');
         return Reign.stories[f.scenario][0]+place+' · 已过 '+f.ticks+' 天';
       }
     }catch{}
@@ -207,7 +231,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
         .filter(([slot])=>readSlot(slot))
         .map(([slot,name])=>[name,slotName(readSlot(slot)),btn('load:'+slot,'读档','action')]);
       const roll=backups.length?'<details><summary>自动备份 · 月初轮换与年考</summary>'+table(['节点','留存','续玩'],backups)+'</details>':'';
-      sheet(key===trial?'城建试局档案':'任职档案','<p>'+date()+' · '+rank()+' · '+(failed?'本机存储失败，请导出。':'自动保存于此浏览器。另起新局将替换自动进度，请先留档。')+'</p>'+
+      sheet(key===quarter?'街坊试局档案':key===trial?'城建试局档案':'任职档案','<p>'+date()+' · '+rank()+' · '+(failed?'本机存储失败，请导出。':'自动保存于此浏览器。另起新局将替换自动进度，请先留档。')+'</p>'+
         table(['卷','留存','存档','续玩'],slots)+roll+foot(['export','导出存档',true],['import','读入文件'],['restart','另赴新任']));return;
     }
     if(id==='desk'){
@@ -265,6 +289,11 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     const affordable=s.money>=q.money;
     const f=ReignEconomy.facilities[q.tool];
     let info=f?f.effect+'</p><p>月费 '+f.upkeep+' 两，月底预拨下月用度，缺银时停运。':effects[q.tool];
+    if(s.living&&q.tool==='erase'){
+      const residents=q.items.reduce((n,p)=>n+(ReignBorough.house(s,p.x,p.z)?.ids.length||0),0);
+      if(residents)info+='</p><p><b>将迁移 '+residents+' 户。先找可负担的新宅，再回老坊，余户登记待安置。</b>';
+    }
+    if(s.living&&q.tool==='house')info+=' 可在「户籍」安置、改建、收租。';
     if(s.frontier){
       const effect=ReignFrontier.note(terrain.parts,plans[0],s.frontier.fields);
       if(effect)info+=' 本址为'+effect+'。';
@@ -276,8 +305,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       (plans.length>q.items.length?'跳过 '+(plans.length-q.items.length)+' 处。':'')+'盖印即刻执行，不能撤销。</p>'+
       (affordable?foot(['close','改拟'],['approve','盖印',true]):foot(['close','改拟'])));
   }
-  function inspect(place){
+  function inspect(place,item){
     if(memory)return true;
+    if(s?.living&&item&&housing.inspect(item))return true;
     if(!s||!place)return false;
     if(s.frontier&&frontier.inspect(place))return true;
     const n=fields.find(place);
@@ -291,10 +321,15 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(!game.act(module,id))return notify('本次未能执行，请复核条件');
     save();
     if(s.review?.stage==='invite')save('invite');
+    if(module==='living'){
+      display(game);paint();
+      return true;
+    }
     if(module==='build'||module==='frontier'){
       display(game);folio.close();paint();
       notify(s.log.at(-1).text);return;
     }
+    if(s.living&&['city','case'].includes(module))display(game);
     if(s.review||s.ending)return show('career');
     if(year!==s.year){
       folio.close();paint();notify('新岁开印 · '+rank()+' · '+(s.drought?'旱情再临':'春耕在即'));return;
@@ -315,13 +350,14 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function advance(count){
     if(s.review||s.ending)return show('career');
-    const stage=s.frontier?.stage;
+    const stage=s.frontier?.stage,revision=s.borough?.revision,work=s.borough?.project;
     const {paused}=game.advance(count,true,save);
     const finished=s.frontier&&s.frontier.stage!==stage;
-    if(finished)display(game);
+    if(finished||revision!==s.borough?.revision)display(game);
     if(paused)speed=0;
     save();paint();
     if(s.review)show('career');
+    else if(work&&!s.borough.project)notify(ReignBorough.levels[work.level].name+'落成 · 按 H 查看宅院');
     else if(finished)notify(s.log.at(-1).text);
     else if(paused&&posted())show('desk');
     else if(paused&&['divide','balance'].includes(s.water.status))show('water');
@@ -330,6 +366,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   function dispatch(command){
     const [id,arg,value]=command.split(':');
     if(id==='trials')trials();
+    else if(id==='neighborhood')neighborhood();
+    else if(id==='quarter')neighborhood(arg);
     else if(id==='trial')playTrial(arg);
     else if(id==='recall')recall(s.career.years.length);
     else if(id==='past')recall(yearIndex-1);
@@ -344,7 +382,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       if(origin==='random')origin=Object.keys(Reign.origins)[Math.floor(Math.random()*4)];
       const story=$('#story').value;
       if(ReignFrontier.starts(story))return frontier.survey(story,origin);
-      setWorld(Reign.start(story,origin,terrain.kind));
+      setWorld(Reign.inaugurate(story,origin,terrain.kind));
     }else if(id==='restart'){
       folio.close();speed=0;endBuild();startup();
     }else if(id==='load')restore(readSlot(arg));
@@ -369,6 +407,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       endBuild();
       fly(id==='go'?sights[arg]:fields.place(Number(arg)));
     }else if(id==='build')beginBuild();
+    else if(id==='housing')housing.open();
     else if(id==='done')endBuild();
     else show(id,arg);
   }
@@ -384,6 +423,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(memory){
       if(e.key==='Escape'){e.stopImmediatePropagation();present()}
       return;
+    }
+    if(e.code==='KeyH'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){
+      e.preventDefault();housing.open();return;
     }
     if(e.code==='KeyF'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&s.frontier){
       e.preventDefault();frontier.open();return;
@@ -401,9 +443,10 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(elapsed>=20000){const days=Math.floor(elapsed/20000);elapsed%=20000;advance(days)}
   },120);
   startup();
-  return {inspect,plan,beginBuild,effects,get state(){return s},extend:id=>change('city',id),drawRoute:frontier.drawRoute,draw:()=>{
+  return {inspect,plan,beginBuild,effects,get state(){return s},get displayState(){return memory?.s||s},extend:id=>change('city',id),drawRoute:frontier.drawRoute,draw:()=>{
     if(!s)return;
     fields.draw(memory?memory.s:s);
+    if(!memory)housing.draw();
     const n=fields.find(terrain.at(Math.round(cam.view.x),Math.round(cam.view.z)));
     if(n&&cam.view.size<=22)$('#district').textContent=fields.place(n)[0];
   }};

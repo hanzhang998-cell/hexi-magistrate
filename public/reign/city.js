@@ -77,6 +77,8 @@
     if(!p.ok)return p.reason;
     if(p.tool==='erase'){
       const item=model.at(p.x,p.z);
+      const protect=s.living&&item&&ReignBorough.cannotErase(s,item.x,item.z);
+      if(protect)return protect;
       const r=rights[item?.tool];
       return r&&s.rank<r.rank?'拆除须具'+ReignCareer.titles[r.rank]+'职权':'';
     }
