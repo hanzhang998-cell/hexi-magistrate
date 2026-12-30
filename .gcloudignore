@@ -4,6 +4,7 @@
 docs/
 README.md
 HANDOFF.md
+GAMEPLAY.md
 .env
 .env.*
 .venv/

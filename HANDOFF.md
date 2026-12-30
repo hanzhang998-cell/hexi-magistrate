@@ -24,7 +24,8 @@
    ```bash
    for f in server.js public/benchmark/*.js public/js/*.js; do node --check "$f" || exit 1; done
    ```
-4. **仓库内置美术对标基准图（多模态必看）**：
+4. **仓库内置美术对标基准图与玩法总案（必看）**：
+   - `GAMEPLAY.md`：**完整核心玩法、四大资粮公式、12 类营造物、5 大政令、12 日天象排期、12 宗公堂案卷与钦差考成算法总表**。
    - `docs/reference_target.png`：**用户指定的原始目标画面质感参考图**（所有美术与光影优化的唯一最高准则）。
    - `docs/yangguan_macro_benchmark.png`：当前 `/` 微距标杆场景的实机渲染输出截图（已获用户认可通过）。
    - `docs/BENCHMARK_SPEC.md` & `docs/ARCHITECTURE.md`：微距标杆场景空间坐标规范与可玩沙盘系统架构文档。
