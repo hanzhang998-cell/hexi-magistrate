@@ -1,3 +1,12 @@
+// 勘线图、施工桩、完工水面共用一组舆图坐标 [x, z]。
+const branchPlan = {
+  paths: {
+    original: [[12.9,9], [22.74,9]],
+    bypass: [[12.9,9], [12.9,6.04], [22.74,6.04], [22.74,9]]
+  },
+  centers: { bridge: [17.8,7.48], willow: [17.8,12.05] }
+};
+
 // 东渠。所有地块、石纹都用固定种子，读档和复盘时不会移动。
 window.addCanal = function addCanal(T, scene) {
   const landscape = new T.Group();
@@ -52,7 +61,9 @@ window.addCanal = function addCanal(T, scene) {
   box(0xab9273,11,-.006,4,2.87,.029,64);
   for (const k of [-1,1]) {
     const x=11+k*1.446;
-    box(0xc5aa86,x,.02,4,.23,.132,64);
+    // 东岸给支渠留出进水口，不能让整条土堤横穿水面。
+    const banks=k===1 ? [[-28,8.7],[9.3,36]] : [[-28,36]];
+    for(const [start,end] of banks)box(0xc5aa86,x,.02,(start+end)/2,.23,.132,end-start);
     for (let j=0;j<104;j++) {
       const z=-27.67+j*.617;
       const gap=k===1 && [-16,-4,9,22].some(q=>Math.abs(z-q)<.48);
@@ -63,8 +74,9 @@ window.addCanal = function addCanal(T, scene) {
       }
       for(let p=0;p<3;p++) {
         const r=rnd()*.19+.065;
-        draw(land,stone,pick([0x8f8069,0xc8b28b,0xae9c7f,0xb59b7a]),
-          x-k*(.12+rnd()*.81),.005,z+rnd()*.5,r,.045+rnd()*.058,r*1.08);
+        const tint=pick([0x8f8069,0xc8b28b,0xae9c7f,0xb59b7a]), px=x-k*(.12+rnd()*.81), pz=z+rnd()*.5;
+        const y=k===1 && Math.abs(pz-9)<.32 ? -.04 : .005;
+        draw(land,stone,tint,px,y,pz,r,.045+rnd()*.058,r*1.08);
       }
     }
   }
@@ -268,7 +280,7 @@ window.addCanal = function addCanal(T, scene) {
   }
   draw(wheel,cane,ink,0,0,0,.305,.811,.305,0,0,Math.PI/2);
   // 地块和引水支渠。每块地按距渠和取水顺序由干黄转为青绿。
-  function field(x,z,w,d,threshold) {
+  function field(x,z,w,d,threshold,plot) {
     box(pick([0xb69c73,0xbaa274,0xc2a46f,0xb39361]),x,-.012,z,w,.043,d);
     for(const k of [-1,1]) {
       box(0xc8ac7f,x+k*w*.5,.044,z,.118,.104,d);
@@ -286,12 +298,16 @@ window.addCanal = function addCanal(T, scene) {
       o.c.multiplyScalar(variation);
       o.green=new T.Color(green).multiplyScalar(variation);
       o.threshold=threshold+rnd()*.045;
+      o.plot=plot;
+      o.share=(n+.5)/count;
     }
     for(let i=0;i<18;i++) {
       const px=x+(rnd()-.5)*(w-.25), pz=z+(rnd()-.5)*(d-.25);
       const o=draw(sprouts,stone,dried,px,.041,pz,.223+rnd()*.24,.16,.231+rnd()*.17);
       o.green=new T.Color(green).multiplyScalar(.88+rnd()*.34);
       o.threshold=threshold+rnd()*.079;
+      o.plot=plot;
+      o.share=.5+(dir?(pz-z)/d:(px-x)/w);
     }
   }
   const plots=[[-27.9,-16.44],[-15.65,-4.46],[-3.55,3.84],[6.13,8.65],[9.4,21.59],[22.46,35.8]];
@@ -306,18 +322,69 @@ window.addCanal = function addCanal(T, scene) {
         if ((p===1 && col===1 && r===1)||(p===4 && col===2 && r===0))continue;
         const z0=r===0?start:cut, z1=r===rows-1?end:cut;
         const need=p===3 && col===0 ? .53 : .12+col*.091+rnd()*.483;
-        field((a[col]+a[col+1])/2,(z0+z1)/2,a[col+1]-a[col]-.29,z1-z0-.33,need);
+        const plot=col<2 && r===0 && (p===3?'bridge':p===4?'willow':null);
+        field((a[col]+a[col+1])/2,(z0+z1)/2,a[col+1]-a[col]-.29,z1-z0-.33,need,plot);
       }
     }
   }
   for(const z of [-16,-4,9,22]) {
     box(0xb09873,22.6,-.002,z,22.4,.033,.511);
     for(let j=0;j<10;j++) {
+      // 两个渠口之间保留干床，由实际签发的线路接通。
+      if(z===9 && j<5)continue;
       const o=draw(sprouts,cube,0xb19b73,12.56+2.232*j,.033,z,2.234,.02,.395);
       o.green=new T.Color(0x74a69e);
       o.threshold=.12+j*.079;
+      o.downstream=z===9 && j>=5;
     }
   }
+  // 施工时在实际渠线上打桩。完工后露出青石护坡和连续的水面。
+  const branches=Object.entries(branchPlan.paths).map(([id,path])=>{
+    const stakes=layer(id+'·测桩'), channel=layer(id+'·支渠');
+    // 首尾各接一段共用水路。直角转弯时，内岸缩短、外岸延长，避免石块封住渠口。
+    const course=[[11.45,9],...path,[23.4,9]];
+    const normals=course.slice(1).map(([x,z],i)=>[Math.sign(z-course[i][1]),Math.sign(course[i][0]-x)]);
+    const width=id==='original'?.38:.29;
+    for(let i=1;i<course.length;i++) {
+      const [x,z]=course[i-1], [endX,endZ]=course[i];
+      const dx=endX-x, dz=endZ-z, length=Math.hypot(dx,dz);
+      const [nx,nz]=normals[i-1], angle=Math.atan2(-dz,dx);
+      const count=Math.ceil(length/.46);
+      draw(channel,cube,0x579695,x+dx/2,dz ? .044 : .043,z+dz/2,length+(dz?width:0),.04,width,0,angle);
+      for(const side of [-1,1]){
+        const offset=side*(width+.092)/2;
+        const joint=([a,b]=[0,0])=>offset*(b*nx-a*nz);
+        const start=i===1 ? .74 : joint(normals[i-2]);
+        const step=(length+joint(normals[i])-start)/count;
+        for(let j=0;j<count;j++){
+          const dist=start+(j+.5)*step;
+          draw(channel,cube,j%3?0xac987c:0xc5b399,x-nz*dist+nx*offset,.07,z+nx*dist+nz*offset,
+            step-.012,.134,.105,0,angle);
+        }
+      }
+      for(let j=0;j<count;j++){
+        const t=(j+.5)/count, px=x+t*dx, pz=z+t*dz;
+        const offset=.064*Math.sin(j*4);
+        draw(channel,disc,0xbad6bf,px+nx*offset,.066,pz+nz*offset,.17+.08*Math.cos(j),1,.019,0,angle);
+        if(i>1 && i<course.length-1 && j%4===0){
+          draw(stakes,cane,umber,px,.315,pz,.064,.63,.064);
+          draw(stakes,cube,red,px+.119,.52,pz,.25,.14,.028,0,.23,-.08);
+          draw(stakes,stone,brick,px,.074,pz,.36,.22,.32);
+        }
+      }
+    }
+    // 原线按借地户数分堆放置料石和木方，随测桩一并撤场。
+    const borrowed=canalRoutes.find(r=>r.id===id).borrowed;
+    for(let i=0;i<borrowed;i++){
+      const x=15+i*1.4, z=9.93+.12*Math.sin(i*5);
+      for(const offset of [-.16,.16])draw(stakes,cube,umber,x,.116,z+offset,.95,.143,.094);
+      for(let j=0;j<3;j++){
+        draw(stakes,cube,j===2?0xb4a28d:brick,x+(j-1)*.28,.305,z,.269,.24,.49,0,.06);
+      }
+      draw(stakes,cube,i%2?oak:pine,x-.05,.472,z,.91,.105,.16,0,.21);
+    }
+    return {id, stakes:stakes.group, channel:channel.group};
+  });
   millHouse(19.94,-7.02,3.16,3.3,1.729,false);
   millHouse(25.25,12.32,3.63,2.93,1.74,false);
   const roofs=new T.BufferGeometry();
@@ -345,8 +412,8 @@ window.addCanal = function addCanal(T, scene) {
     }
   }
   for(const [x,z,h] of [[16.98,.7,3.24],[16.91,3.38,2.59],[13,-2.7,2.83],[13.04,-9,3.52],
-    [13.02,12,3.57],[13.13,13,2.91],[9.26,-12.8,2.74],[9.16,15.37,2.91],[17.49,-5.2,2.72],
-    [22.87,12.38,3.11],[13,28,2.43],[13.11,-21.67,3.64],[17.28,8.13,2.47]])poplar(x,z,h);
+    [13.02,13.9,3.57],[13.13,14.9,2.91],[9.26,-12.8,2.74],[9.16,15.37,2.91],[17.49,-5.2,2.72],
+    [22.87,14.3,3.11],[13,28,2.43],[13.11,-21.67,3.64],[17.28,8.13,2.47]])poplar(x,z,h);
   for(let j=0;j<97;j++) {
     const z=-27+rnd()*62;
     if (z>-2 && z<9.6) continue;
@@ -387,10 +454,15 @@ window.addCanal = function addCanal(T, scene) {
     }
   }
   const color=new T.Color();
-  function grow(flow) {
+  function grow(flow,s) {
     for(const parts of sprouts.parts.values()) {
       parts.forEach((o,i)=>{
-        const amount=clamp((flow-o.threshold+.126)*4.94);
+        let amount=clamp((flow-o.threshold+.126)*4.94);
+        if(o.plot) {
+          const share=s.fields[o.plot]/canalPlots[o.plot].homes;
+          amount=clamp((share-o.share)*18+.5);
+        }
+        if(o.downstream && !s.resolved)amount=0;
         parts.mesh.setColorAt(i,color.copy(o.c).lerp(o.green,amount));
         if(o.matrix.elements[5]>.021) {
           o.matrix.elements[5]=.069+amount*.121;
@@ -402,20 +474,27 @@ window.addCanal = function addCanal(T, scene) {
       parts.mesh.instanceMatrix.needsUpdate=true;
     }
   }
-  let last=0, previous=-1, travel=0;
+  let last=0, previous=-1, travel=0, previousBridge, previousWillow, previousResolved;
   function update(seconds,s) {
     const dt=Math.max(0,seconds-last);
     last=seconds;
     const flow=clamp(s.flow*.01);
-    if(flow!==previous) {
-      wet(flow);
-      grow(flow);
+    if(flow!==previous)wet(flow);
+    if(flow!==previous || previousBridge!==s.fields.bridge || previousWillow!==s.fields.willow || previousResolved!==s.resolved) {
+      grow(flow,s);
       previous=flow;
+      previousBridge=s.fields.bridge;
+      previousWillow=s.fields.willow;
+      previousResolved=s.resolved;
     }
     const stage=s.resolved?1:s.choice?clamp((s.day-s.start)/(s.finish-s.start)):0;
     mud.group.visible=!s.resolved;
     mud.group.scale.y=1-.93*stage;
     site.group.visible=Boolean(s.choice && !s.resolved);
+    for(const branch of branches){
+      branch.stakes.visible=s.route===branch.id && !s.resolved;
+      branch.channel.visible=s.route===branch.id && s.resolved;
+    }
     finished.group.visible=!!s.resolved;
     boards.group.position.y=.697*stage;
     wheel.group.rotation.x-=dt*(s.water==='mills' ? .91 : s.water==='fair' ? .201 : .537*flow);
@@ -428,6 +507,5 @@ window.addCanal = function addCanal(T, scene) {
     });
     lines.mesh.instanceMatrix.needsUpdate=true;
   }
-  update(0,{flow:32});
   return update;
 };

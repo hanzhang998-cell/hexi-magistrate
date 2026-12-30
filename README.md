@@ -4,13 +4,15 @@
 
 ## 新试玩 · 东渠春水
 
-[下载离线试玩包](https://github.com/hanzhang998-cell/hexi-magistrate/raw/refs/heads/main/docs/demo/hexi-demo.zip) · [试玩说明与源码](public/demo/) · [长期玩法总纲](docs/河西守令/河西守令-玩法总纲.md) · [美术方案与设计资料](docs/河西守令/)
+[下载离线试玩包](docs/demo/hexi-demo.zip) · [操作与源码](public/demo/) · [开发进度](docs/河西守令/开发进度.md) · [玩法总纲](docs/河西守令/河西守令-玩法总纲.md) · [美术与设计资料](docs/河西守令/)
 
-解压后用桌面浏览器打开 `index.html`，点击右下角的「批阅公文」。县令上任第一天，东渠下游 120 户农家中还有 82 户缺水。你要决定如何修渠，以及通水后先满足农田还是磨坊。可快进至完工和结案，对照六种选择组合带来的钱粮、民心和灌溉差异。
+解压后用桌面浏览器打开 `index.html`。点「批阅公文」，选修法，再点地图上的渠线或田牌，比较原线修复与沿路绕行的工期、钱粮和借地户数。盖印后快进至完工，点田牌回访，再决定先保农田还是让磨坊多缴税。三种修法、两条线路、两道分水令，共十二种组合。
 
-克隆仓库后可直接打开 `public/demo/index.html`，或启动下方本地服务后访问 [东渠春水](http://localhost:8080/demo/index.html)。开发测试可运行 `node public/demo/test.cjs`。本案从正月初一到二月末，独立于原有十二日玩法。长期治理总纲中的自由建造、考核与升迁等内容仍处于规划阶段。
+完整仓库可直接打开 `public/demo/index.html`，或通过本地服务访问 [东渠春水](http://localhost:8080/demo/)。用 Node.js 22.12 以上版本运行 `npm test` 检查模拟和地图。本案从正月初一至二月末，独立于原有十二日玩法。完整年度、考核与升迁仍处于规划阶段。
 
-![东渠春水实机画面](docs/demo/preview.png)
+![东渠支渠选线](docs/demo/branch-plan.png)
+
+[县城实机全景](docs/demo/preview.png)
 
 ## 早期原型
 

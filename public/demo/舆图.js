@@ -60,7 +60,7 @@ window.createLandscape=function(T,canvas){
   })
   paper.add(new T.Mesh(new T.PlaneGeometry(2,2),brush))
   const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
-  const presets={town:[.65,-.6,16.6,-.69],canal:[11.45,4.05,14.5,-.53],field:[14.7,6.5,10.5,-.35],gate:[0,-1.1,10.6,-.49]}
+  const presets={town:[.65,-.6,16.6,-.69],canal:[11.45,4.05,14.5,-.53],field:[17,11.4,12.3,-.27],gate:[0,-1.1,10.6,-.49]}
   let view=presets.town.slice(),aim=view.slice(),wallTime=0,last=0,pixelHeight=0
   function resize(){
     const factor=Math.min(1.6,devicePixelRatio||1,Math.sqrt(2250000/(innerWidth*innerHeight)))
@@ -74,7 +74,7 @@ window.createLandscape=function(T,canvas){
   function focus(name){aim=presets[name].slice()}
   function pan(dx,dy){
     const unit=aim[2]/innerHeight,sign=Math.sin(aim[3]),c=Math.cos(aim[3])
-    aim[0]=clamp(aim[0]-unit*(c*dx+sign*dy/.568),-11,16)
+    aim[0]=clamp(aim[0]-unit*(c*dx+sign*dy/.568),-11,21)
     aim[1]=clamp(aim[1]-unit*(-sign*dx+c*dy/.568),-11,15)
   }
   let drag
@@ -88,20 +88,38 @@ window.createLandscape=function(T,canvas){
   canvas.onlostpointercapture=()=>drag=null
   canvas.oncontextmenu=e=>e.preventDefault()
   canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY*.001,-.4,.4)))}
-  function draw(now,s){
+  const point=new T.Vector3()
+  function project(x,z){
+    point.set(x,.15,z).project(camera)
+    return [(1+point.x)*innerWidth/2,(1-point.y)*innerHeight/2]
+  }
+  function draw(now,s,surveyArea){
     const elapsed=Math.min((now-last)/1000,.14)
     if(elapsed<.032)return
     last=now;wallTime+=elapsed
     view=view.map((n,i)=>n+(aim[i]-n)*(1-Math.exp(-elapsed*6.8)))
     const [x,z,size,angle]=view
-    const span=size*Math.max(1,1.11*innerHeight/innerWidth)
-    camera.top=span*.5;camera.right=camera.top*innerWidth/innerHeight
-    camera.bottom=-camera.top;camera.left=-camera.right
-    camera.position.set(x+Math.sin(angle)*48,34,z+Math.cos(angle)*48)
-    camera.lookAt(x,1.21,z);camera.updateProjectionMatrix()
+    let span=size*Math.max(1,1.11*innerHeight/innerWidth)
+    if(surveyArea){
+      // 在案卷以外的可用区域居中勘线，保留玩家原有的漫游机位。
+      const rect=surveyArea.getBoundingClientRect()
+      const scale=Math.max(1,Math.min(rect.width/15.5,rect.height/8.4))
+      span=innerHeight/scale
+      camera.left=-(rect.left+rect.width/2)/scale
+      camera.top=(rect.top+rect.height/2)/scale
+      camera.position.set(5.4,47,55.5)
+      camera.lookAt(17.4,0,9.5)
+    }else{
+      camera.top=span*.5;camera.left=-camera.top*innerWidth/innerHeight
+      camera.position.set(x+Math.sin(angle)*48,34,z+Math.cos(angle)*48)
+      camera.lookAt(x,1.21,z)
+    }
+    camera.bottom=camera.top-span;camera.right=camera.left+span*innerWidth/innerHeight
+    camera.updateProjectionMatrix()
     town(wallTime,pixelHeight/span);street(wallTime,s.flow);canal(wallTime,s)
     render.setRenderTarget(target);render.render(scene,camera)
     render.setRenderTarget(null);render.render(paper,lens)
+    return true
   }
-  return {draw,zoom,pan,focus}
+  return {draw,zoom,pan,focus,project}
 }

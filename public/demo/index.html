@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>河西守令 · 东渠春水</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%239f311f'/%3E%3Cpath d='M5 14L16 4L27 14M14 11L18 14M8 17H24L16 24M11 21L20 28' fill='none' stroke='%23fff1cf' stroke-width='2.4'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="城卷.css">
 </head>
 <body>
@@ -39,6 +40,48 @@
 <div class="tools"><button id="fs" title="全屏"><svg><use href="#expand"/></svg></button><button id="menuBtn" title="菜单与操作说明"><svg><use href="#menu"/></svg></button></div>
 <div class="maptools"><button id="plus" title="放大">＋</button><button id="minus" title="缩小">−</button></div>
 <div id="marker" hidden><b>城东灌渠</b><span id="flow"></span></div>
+<div id="fields" hidden>
+  <svg aria-hidden="true" id="tracing">
+    <defs>
+      <pattern id="furrows" width=".32" height=".32" patternUnits="userSpaceOnUse">
+        <path stroke="#735e3f" stroke-width=".06" opacity=".45" d="M0 0V.32"/>
+      </pattern>
+    </defs>
+    <g id="landPlan">
+      <rect x="9" y="4" width="17" height="12" stroke="#826341" stroke-width=".12" fill="#f4e2ba"/>
+      <path stroke="#86aba5" stroke-width="1.8" stroke-linecap="butt" d="M11 4V16"/>
+      <path stroke="#bfa470" stroke-width=".6" d="M10 5.25H25.9"/>
+      <path stroke="#80a39e" stroke-width=".35" d="M11 9H12.9M22.74 9H25.9"/>
+      <path fill="#cfaf73" d="M13.2 6.3H22.5V8.6H13.2Z M13.2 9.5H22.5V14H13.2Z"/>
+      <rect id="bridgeWet" x="13.2" y="6.3" height="2.3" fill="#86995b"/>
+      <rect id="willowWet" x="13.2" y="9.5" height="4.5" fill="#86995b"/>
+      <path fill="url(#furrows)" d="M13.2 6.3H22.5V8.6H13.2Z M13.2 9.5H22.5V14H13.2Z"/>
+      <path stroke="#faf0d4" stroke-width=".12" d="M17.37 6.3V14"/>
+    </g>
+    <g id="routeLines"></g>
+  </svg>
+  <button id="bridge" class="plotTag" data-route="bypass"></button>
+  <button id="willow" class="plotTag" data-route="original"></button>
+</div>
+<section id="survey" aria-labelledby="surveyTitle" hidden>
+  <div id="surveyArea"></div>
+  <div id="proposal" class="paper">
+    <button id="cancelPlan" aria-label="取消选线" title="取消选线">×</button>
+    <div class="kicker" id="method"></div>
+    <h2 id="surveyTitle">东渠 · 支渠选线</h2>
+    <div id="routes" role="group" aria-label="选择支渠走向"></div>
+    <div aria-live="polite">
+      <p id="routeNote"></p>
+      <div id="costs"></div>
+      <p id="impact"></p>
+      <p id="balance"></p>
+    </div>
+    <div class="actions">
+      <button id="amend" class="secondary">改拟修法</button>
+      <button id="approve" class="primary">盖印施行</button>
+    </div>
+  </div>
+</section>
 <aside id="docket" class="paper">
   <div class="subtitle"><svg><use href="#letter"/></svg><span id="from">工房呈报</span><span id="status">待批</span></div>
   <h2 id="caseTitle">城东灌渠失修</h2>
@@ -58,6 +101,7 @@
 <script src="街市.js"></script>
 <script src="东渠.js"></script>
 <script src="舆图.js"></script>
+<script src="勘线.js"></script>
 <script src="县务.js"></script>
 </body>
 </html>
