@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>河西守令 · 阳关城门微距写实沙盘标杆</title>
+  <meta name="description" content="古风写实移轴微缩 3D 关城街景视觉标杆：斑驳剥落夯土城垣、立体青灰筒瓦歇山城楼、半埋浮沙错落古石板街、青石窄渠小木桥与市井烟火。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='6' fill='%23f3ead8' stroke='%23b83527' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='28' font-family='serif' font-weight='bold' text-anchor='middle' fill='%23b83527'%3E%E9%97%9C%3C/text%3E%3C/svg%3E" />
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+  <style>
+    :root {
+      --lacquer-bg: rgba(24, 18, 14, 0.82);
+      --gold-line: rgba(202, 158, 86, 0.42);
+      --gold-bright: #dfb160;
+      --xuan-cream: #efe3cc;
+      --xuan-muted: rgba(239, 227, 204, 0.64);
+      --cinnabar: #a63224;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #cbb089;
+      font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "SimSun", serif;
+      color: var(--xuan-cream);
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #benchmark-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+
+    #benchmark-stage:active {
+      cursor: grabbing;
+    }
+
+    /* 左上极简角标（通透不挡景） */
+    .corner-plaque {
+      position: fixed;
+      top: 16px;
+      left: 18px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 13px 6px 9px;
+      background: rgba(24, 18, 14, 0.66);
+      border: 1px solid rgba(202, 158, 86, 0.34);
+      border-radius: 3px;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(10, 6, 3, 0.28);
+    }
+
+    .seal-mark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border: 1.5px solid #c94130;
+      color: #e35b48;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .plaque-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--xuan-cream);
+    }
+
+    .plaque-sub {
+      font-size: 11.5px;
+      color: var(--xuan-muted);
+      letter-spacing: 0.06em;
+    }
+
+    /* 右下紧凑微距检视拨盘（96% 画面完全留给微缩沙盘） */
+    .studio-dock {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .studio-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 9px;
+      background: var(--lacquer-bg);
+      border: 1px solid var(--gold-line);
+      border-radius: 3px;
+      box-shadow: 0 10px 28px rgba(8, 5, 2, 0.45);
+    }
+
+    .bar-sep {
+      width: 1px;
+      height: 16px;
+      background: rgba(202, 158, 86, 0.26);
+      margin: 0 2px;
+    }
+
+    .studio-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+      border: 1px solid rgba(202, 158, 86, 0.25);
+      background: rgba(255, 245, 228, 0.05);
+      color: var(--xuan-cream);
+      font-family: inherit;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .studio-btn:hover {
+      background: rgba(223, 177, 96, 0.16);
+      border-color: var(--gold-bright);
+    }
+
+    .studio-btn.is-active {
+      background: var(--cinnabar);
+      border-color: #d65a48;
+      color: #fff6e8;
+    }
+
+    .studio-btn-cta {
+      background: rgba(166, 50, 36, 0.34);
+      border-color: rgba(223, 177, 96, 0.58);
+      color: #faeacc;
+      font-weight: 700;
+    }
+
+    .studio-btn-cta:hover {
+      background: var(--cinnabar);
+      border-color: #f0c678;
+      color: #fff8ec;
+    }
+
+    .studio-hint {
+      font-size: 11px;
+      color: rgba(36, 25, 16, 0.76);
+      background: rgba(242, 228, 202, 0.74);
+      padding: 2px 9px;
+      border-radius: 2px;
+      letter-spacing: 0.05em;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <main id="benchmark-stage" aria-label="阳关驿微距立体沙盘"></main>
+
+  <header class="corner-plaque">
+    <span class="seal-mark" aria-hidden="true">關</span>
+    <h1 class="plaque-title">河西守令 · 阳关驿微距沙盘</h1>
+    <span class="plaque-sub">立体筒瓦 · 剥落夯土 · 埋沙古道</span>
+  </header>
+
+  <aside class="studio-dock" aria-label="沙盘光影与镜头调节">
+    <div class="studio-bar">
+      <button type="button" id="btn-hero-view" class="studio-btn" title="一键回到对标参考原图的斜 45° 微距构图">原图机位</button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <button type="button" id="btn-sun-morning" class="studio-btn is-active">晴昼斜阳</button>
+      <button type="button" id="btn-sun-dusk" class="studio-btn">鎏金夕照</button>
+      <button type="button" id="btn-sun-night" class="studio-btn">边城夜灯</button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <button type="button" id="btn-toggle-tilt" class="studio-btn is-active">移轴虚化</button>
+      <button type="button" id="btn-toggle-ao" class="studio-btn is-active">深邃暗部</button>
+      <span class="bar-sep" aria-hidden="true"></span>
+      <a href="/game.html" class="studio-btn studio-btn-cta" title="执掌河西守令印信，进入自由筑城与十二日治政沙盘">执印治城沙盘 →</a>
+    </div>
+    <div class="studio-hint">左键 360° 环视沙盘 · 右键或 WASD 平移 · 滚轮推近微距检视瓦垄砖缝</div>
+  </aside>
+
+  <script type="module" src="/benchmark/app.js"></script>
+</body>
+</html>

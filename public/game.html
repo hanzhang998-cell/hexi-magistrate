@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>河西守令 · 丝路雄关营造与边塞治理沙盘</title>
+  <meta name="description" content="执掌河西守令印信，于绿洲瀚海要冲版筑夯土雄关、疏浚坎儿井水脉、查验丝路商驼路引、升堂明断公案，在十二日朝廷钦差考成中铸就安边盛景。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='6' fill='%23f3ead8' stroke='%23b83527' stroke-width='5'/%3E%3Ctext x='32' y='43' font-size='28' font-family='serif' font-weight='bold' text-anchor='middle' fill='%23b83527'%3E%E4%BB%A4%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <!-- 移轴微缩关城主舞台（中央 85% 以上视野无遮挡） -->
+  <div id="canvas-stage" aria-label="河西关城微缩沙盘"></div>
+
+  <!-- 沙盘上方飘字层（商税、粮产、营造花费） -->
+  <div id="floating-toasts" class="floating-toasts" aria-live="polite"></div>
+
+  <!-- 东方官署宣纸漆木界面层（容器本身透传指针，仅边缘面板响应操作） -->
+  <div id="ui-layer" class="ui-layer">
+
+    <!-- 顶部官署总账栏 -->
+    <header id="top-ledger-bar" class="top-ledger-bar ui-interactive" aria-label="官署总账栏">
+      <div class="ledger-left">
+        <div class="time-plaque">
+          <div class="time-day-row">
+            <span id="ledger-day" class="ledger-day">第一日</span>
+            <span id="ledger-season-tag" class="ledger-season-tag">考成 壹/拾贰</span>
+          </div>
+          <div class="time-atm-row">
+            <span id="ledger-phase" class="ledger-phase">晴昼沙阳</span>
+            <span class="dot-sep">·</span>
+            <span id="ledger-weather" class="ledger-weather">碧空晴沙</span>
+          </div>
+        </div>
+
+        <div class="speed-controls" role="group" aria-label="更漏快慢">
+          <button type="button" id="btn-speed-0" class="speed-btn" title="止漏暂歇（空格键）">止</button>
+          <button type="button" id="btn-speed-1" class="speed-btn is-active" title="常例行漏（一倍速）">常</button>
+          <button type="button" id="btn-speed-2" class="speed-btn" title="疾风催漏（二倍速）">疾</button>
+          <button type="button" id="btn-speed-3" class="speed-btn" title="星夜兼程（三倍速）">骤</button>
+        </div>
+      </div>
+
+      <div class="ledger-center">
+        <div class="resource-group" aria-label="资粮丁口账目">
+          <div class="res-item" id="res-silver" title="官库现银：用于版筑城防、开设坊市与应急水龙">
+            <span class="res-label">库银</span>
+            <strong id="val-silver" class="res-val">680 两</strong>
+          </div>
+          <div class="res-item" id="res-grain" title="常平仓存粮与坊市米粮时价">
+            <span class="res-label">存粮</span>
+            <strong id="val-grain" class="res-val">340/500 石</strong>
+            <span id="val-grain-price" class="res-sub">市价 10 文</span>
+          </div>
+          <div class="res-item" id="res-water" title="绿洲水渠与坎儿井供水盈亏">
+            <span class="res-label">水脉</span>
+            <strong id="val-water" class="res-val">余 18</strong>
+            <span id="val-water-sub" class="res-sub">供18 / 需0</span>
+          </div>
+          <div class="res-item" id="res-pop" title="在籍丁口、营运役夫与关外叩关流民">
+            <span class="res-label">丁口</span>
+            <strong id="val-pop" class="res-val">18/20 丁</strong>
+            <span id="val-refugees" class="res-sub">役 0/14</span>
+          </div>
+        </div>
+
+        <span class="ledger-divider" aria-hidden="true"></span>
+
+        <div class="pillars-group" aria-label="四维治绩考成">
+          <div class="pillar-item" title="百姓安居与赋役轻重之民心向背">
+            <div class="pillar-head">
+              <span class="pillar-name">民心</span>
+              <strong id="val-morale" class="pillar-val">76</strong>
+            </div>
+            <div class="pillar-track"><span id="bar-morale" class="pillar-fill" style="width:76%"></span></div>
+          </div>
+          <div class="pillar-item" title="关城防务、宵禁巡防与盗火治安">
+            <div class="pillar-head">
+              <span class="pillar-name">治安</span>
+              <strong id="val-security" class="pillar-val">74</strong>
+            </div>
+            <div class="pillar-track"><span id="bar-security" class="pillar-fill" style="width:74%"></span></div>
+          </div>
+          <div class="pillar-item" title="门吏清廉与官署纲纪风气">
+            <div class="pillar-head">
+              <span class="pillar-name">吏治</span>
+              <strong id="val-integrity" class="pillar-val">80</strong>
+            </div>
+            <div class="pillar-track"><span id="bar-integrity" class="pillar-fill" style="width:80%"></span></div>
+          </div>
+          <div class="pillar-item" title="胡汉商贸、驼队往来与市井繁华">
+            <div class="pillar-head">
+              <span class="pillar-name">繁荣</span>
+              <strong id="val-prosperity" class="pillar-val">28</strong>
+            </div>
+            <div class="pillar-track"><span id="bar-prosperity" class="pillar-fill" style="width:28%"></span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ledger-right">
+        <button type="button" id="btn-toggle-edicts" class="top-func-btn top-func-primary" title="展开或收起衙署政令司卷轴">
+          <span>政令司</span>
+          <span id="edict-alert-dot" class="alert-dot is-hidden" aria-hidden="true"></span>
+        </button>
+        <button type="button" id="btn-toggle-tiltshift" class="top-func-btn is-active" title="切换移轴微缩景深虚化意境">
+          <span>微缩景深</span>
+        </button>
+        <button type="button" id="btn-switch-preset" class="top-func-btn" title="在阳关样板关城与白纸重筑之间切换">
+          <span id="label-switch-preset">样板/重筑</span>
+        </button>
+        <button type="button" id="btn-toggle-mute" class="top-func-btn is-active" title="开关丝路古琴雅乐与边塞声景">
+          <span id="label-mute-state">雅乐</span>
+        </button>
+        <a href="/" class="top-func-btn" title="返回阳关驿微距城门沙盘检视瓦垄砖缝">
+          <span>微距城门</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- 顶部轻提示横幅 -->
+    <div id="banner-tip" class="banner-tip is-hidden" role="status" aria-live="polite"></div>
+
+    <!-- 沙盘建筑检视微卡（点选既有建筑时浮现） -->
+    <aside id="inspector-card" class="inspector-card ui-interactive is-hidden" aria-label="营造物检视牌">
+      <div class="inspector-header">
+        <div class="inspector-title-wrap">
+          <h3 id="inspect-name" class="inspector-title">飞檐关门楼</h3>
+          <span id="inspect-meta" class="inspector-meta">城防古道 · 坐标 (13, 15)</span>
+        </div>
+        <button type="button" id="btn-inspect-close" class="icon-close-btn" aria-label="关闭检视">×</button>
+      </div>
+      <div id="inspect-badges" class="inspector-badges"></div>
+      <p id="inspect-desc" class="inspector-desc"></p>
+      <div class="inspector-actions">
+        <button type="button" id="btn-inspect-extinguish" class="seal-action-btn is-danger is-hidden">水龙救火（25两）</button>
+        <button type="button" id="btn-inspect-demolish" class="seal-action-btn is-ghost">拆毁返银</button>
+      </div>
+    </aside>
+
+    <!-- 右侧可收起展开「衙署政令司」卷轴抽屉 -->
+    <aside id="edict-drawer" class="edict-drawer ui-interactive is-collapsed" aria-label="衙署政令司">
+      <div class="scroll-roller scroll-roller-top" aria-hidden="true"></div>
+      <div class="edict-paper">
+        <div class="edict-header">
+          <div class="edict-title-group">
+            <span class="mini-cinnabar-seal" aria-hidden="true">守令</span>
+            <div>
+              <h2 class="edict-heading">衙署政令司</h2>
+              <p class="edict-sub">调拨关防榷税 · 抚辑河西黎庶</p>
+            </div>
+          </div>
+          <button type="button" id="btn-close-edicts" class="icon-close-btn is-ink" aria-label="收起政令司">×</button>
+        </div>
+
+        <div class="edict-scroll-content">
+          <!-- 实时关城态势 -->
+          <section class="edict-section" aria-label="实时关城态势">
+            <h3 class="section-caption">关城实时态势</h3>
+            <div class="situation-grid">
+              <div class="sit-cell">
+                <span class="sit-label">候检驼队</span>
+                <strong id="stat-gate-queue" class="sit-value">0 支</strong>
+              </div>
+              <div class="sit-cell">
+                <span class="sit-label">粮市时价</span>
+                <strong id="stat-grain-price" class="sit-value">10 文/石</strong>
+              </div>
+              <div class="sit-cell">
+                <span class="sit-label">夜市火险</span>
+                <strong id="stat-fire-risk" class="sit-value">宵禁无虞</strong>
+              </div>
+              <div class="sit-cell">
+                <span class="sit-label">谯楼覆盖</span>
+                <strong id="stat-watch-cov" class="sit-value">100%</strong>
+              </div>
+              <div class="sit-cell sit-cell-wide">
+                <span class="sit-label">屯田润泽</span>
+                <strong id="stat-farm-irr" class="sit-value">绿洲充沛（100%）</strong>
+              </div>
+            </div>
+          </section>
+
+          <!-- 五大常例政令切换器 -->
+          <section class="edict-section" aria-label="五大治城政令">
+            <h3 class="section-caption">常例治城政令</h3>
+            <div id="policy-controls-list" class="policy-list"></div>
+          </section>
+
+          <!-- 四项守令应急钧令 -->
+          <section class="edict-section" aria-label="守令应急钧令">
+            <h3 class="section-caption">守令应急钧令</h3>
+            <div class="emergency-actions-grid">
+              <button type="button" id="btn-act-relief" class="edict-cmd-btn">
+                <span class="cmd-name">平价开仓</span>
+                <span class="cmd-cost">发粮 80 石 · 抑市价振民心</span>
+              </button>
+              <button type="button" id="btn-act-refugees" class="edict-cmd-btn">
+                <span class="cmd-name">招抚流民</span>
+                <span class="cmd-cost">纳关外流民入坊充实丁口</span>
+              </button>
+              <button type="button" id="btn-act-fire" class="edict-cmd-btn">
+                <span class="cmd-name">水龙救火</span>
+                <span class="cmd-cost">耗银 25 两 · 急扑全城火情</span>
+              </button>
+              <button type="button" id="btn-act-graft" class="edict-cmd-btn">
+                <span class="cmd-name">整肃门吏</span>
+                <span class="cmd-cost">纠察税吏陋规 · 肃清官箴</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="scroll-roller scroll-roller-bottom" aria-hidden="true"></div>
+    </aside>
+
+    <!-- 左下角精简古风政事邸报（最多 4 条，不遮挡操作） -->
+    <section id="chronicle-feed" class="chronicle-feed" aria-label="政事邸报"></section>
+
+    <!-- 底部将作营造司工具坞 -->
+    <nav id="bottom-build-dock" class="bottom-build-dock ui-interactive" aria-label="将作营造司">
+      <!-- 悬浮图鉴详单 -->
+      <div id="tool-hover-preview" class="tool-hover-preview is-hidden" role="tooltip">
+        <div class="preview-top-row">
+          <strong id="preview-name" class="preview-name">飞檐关门楼</strong>
+          <span id="preview-footprint" class="preview-tag">3×1 格</span>
+          <span id="preview-cost" class="preview-cost">造价 95 两</span>
+        </div>
+        <div id="preview-stats" class="preview-stats">日耗维护 4 两 · 需役夫 3 丁</div>
+        <p id="preview-desc" class="preview-desc">歇山青瓦重檐雄关，设拱门查验路引、征收丝路商税，乃一城咽喉。</p>
+      </div>
+
+      <div class="dock-main-bar">
+        <div id="build-category-tabs" class="dock-categories" role="tablist" aria-label="营造分类"></div>
+
+        <span class="dock-sep" aria-hidden="true"></span>
+
+        <div id="build-cards-container" class="dock-cards" role="group" aria-label="营造图鉴"></div>
+
+        <span class="dock-sep" aria-hidden="true"></span>
+
+        <div class="dock-tools-right">
+          <button type="button" id="btn-rotate-tool" class="dock-aux-btn" title="旋转营造朝向（快捷键 R）">
+            <span class="aux-key">转向 R</span>
+            <span id="label-tool-rotation" class="aux-sub">东西向</span>
+          </button>
+          <button type="button" id="btn-cancel-tool" class="dock-aux-btn is-muted" title="收起营造工具，返回沙盘检视（快捷键 Esc / 右键）">
+            <span class="aux-key">收锤</span>
+            <span class="aux-sub">检视</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="dock-keyhint">
+        左键点选或拖拉筑城 · 按 R 旋转朝向 · 右键按住旋转沙盘 · 滚轮远近缩放 · WASD 巡视四方
+      </div>
+    </nav>
+
+    <!-- 开卷立关屏 -->
+    <section id="title-screen" class="title-screen ui-interactive" aria-label="河西守令开卷诏书">
+      <div class="title-scroll-frame">
+        <span class="corner-ornament tl" aria-hidden="true"></span>
+        <span class="corner-ornament tr" aria-hidden="true"></span>
+        <span class="corner-ornament bl" aria-hidden="true"></span>
+        <span class="corner-ornament br" aria-hidden="true"></span>
+
+        <div class="title-decree-header">
+          <span class="decree-kicker">尚书省札付 · 河西道安抚司</span>
+          <div class="official-cinnabar-seal" aria-hidden="true">
+            <span>河西</span>
+            <span>守令</span>
+          </div>
+        </div>
+
+        <h1 class="game-main-title">《河西守令》</h1>
+        <p class="game-subtitle">丝路雄关营造与边塞百官治理沙盘</p>
+
+        <div class="decree-prose">
+          <p>西出阳关，瀚海千里；一渠雪水润屯田，半座孤城锁胡商。</p>
+          <p>今授尔河西守令印信，掌版筑城防、榷税平准、水脉调配、宵禁断案之权。期满<strong>十有二日</strong>，朝廷钦差按临考成——尔当自荒漠白纸立关，抑或接掌阳关旧制？</p>
+        </div>
+
+        <div class="start-choices">
+          <button type="button" id="btn-start-blank" class="start-choice-card">
+            <span class="choice-tag">自由规制 · 拨银六百八十两</span>
+            <strong class="choice-title">白纸开疆 · 奉旨筑城</strong>
+            <span class="choice-desc">于绿洲车辙古道自零画路砌墙、架设木桥、立飞檐雄关，亲手擘画边塞新城。</span>
+          </button>
+
+          <button type="button" id="btn-start-preset" class="start-choice-card is-featured">
+            <span class="choice-tag">雄关初成 · 拨银四百二十两</span>
+            <strong class="choice-title">阳关旧制 · 样板关城</strong>
+            <span class="choice-desc">直接接掌夯土高墙、飞檐城楼、靛蓝商肆与跨渠木桥俱备的边关重镇，即刻迎驼治政。</span>
+          </button>
+        </div>
+
+        <div class="title-footer-note">
+          昼夜晴沙焚风流转 · 丝路驼队长龙查验 · 坎儿井水脉滋养 · 公堂朱批钦差考成
+        </div>
+        <div class="title-macro-row">
+          <a href="/" class="title-macro-link">← 鉴赏阳关驿微距城门沙盘</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 公堂断案 / 急递奏报宣纸弹窗 -->
+    <div id="case-modal" class="modal-overlay ui-interactive is-hidden" role="dialog" aria-modal="true" aria-labelledby="case-title">
+      <div class="xuan-dialog case-dialog">
+        <span class="corner-ornament tl" aria-hidden="true"></span>
+        <span class="corner-ornament tr" aria-hidden="true"></span>
+        <span class="corner-ornament bl" aria-hidden="true"></span>
+        <span class="corner-ornament br" aria-hidden="true"></span>
+
+        <div class="case-top-meta">
+          <span class="case-gavel-badge">河西县衙正堂 · 升堂听断</span>
+          <span id="case-day-label" class="case-day-label">第三日 · 急递公案</span>
+        </div>
+
+        <h2 id="case-title" class="case-title">粟特大商队滞关行贿案</h2>
+        <div id="case-desc" class="case-desc"></div>
+
+        <div class="case-divider"><span>守令朱批裁决</span></div>
+        <div id="case-options-list" class="case-options-list"></div>
+
+        <!-- 盖印微动效印章层 -->
+        <div id="case-seal-overlay" class="case-seal-overlay is-hidden" aria-hidden="true">
+          <div class="stamped-great-seal">
+            <span>朱批</span>
+            <span>钦此</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 第 12 日钦差考成榜弹窗 -->
+    <div id="exam-modal" class="modal-overlay ui-interactive is-hidden" role="dialog" aria-modal="true" aria-labelledby="exam-grade-title">
+      <div class="xuan-dialog exam-dialog">
+        <span class="corner-ornament tl" aria-hidden="true"></span>
+        <span class="corner-ornament tr" aria-hidden="true"></span>
+        <span class="corner-ornament bl" aria-hidden="true"></span>
+        <span class="corner-ornament br" aria-hidden="true"></span>
+
+        <div class="exam-top-banner">吏部考功清吏司 · 河西十二日钦差考成榜</div>
+
+        <div class="exam-hero-row">
+          <div id="exam-seal-box" class="exam-great-seal" aria-hidden="true">
+            <span id="exam-seal-line1">上上</span>
+            <span id="exam-seal-line2">考成</span>
+          </div>
+          <div class="exam-title-col">
+            <h2 id="exam-grade-title" class="exam-grade-title">上上考 · 河西柱石</h2>
+            <div id="exam-score-line" class="exam-score-line">综合治绩考评：92 分</div>
+          </div>
+        </div>
+
+        <blockquote id="exam-verdict" class="exam-verdict"></blockquote>
+
+        <div id="exam-pillars-summary" class="exam-pillars-summary"></div>
+
+        <div class="exam-deeds-box">
+          <h3 class="exam-deeds-heading">任内政绩实录</h3>
+          <ul id="exam-highlights" class="exam-highlights"></ul>
+        </div>
+
+        <div class="exam-footer-actions">
+          <button type="button" id="btn-continue-endless" class="exam-btn exam-btn-primary">留任河西 · 无尽治城</button>
+          <button type="button" id="btn-restart-new" class="exam-btn exam-btn-secondary">奉诏重开</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

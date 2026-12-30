@@ -1,0 +1,13 @@
+{
+  "name": "hexi-magistrate",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "《河西守令》古风移轴微缩沙盘筑城与古代边城治理模拟游戏",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}
