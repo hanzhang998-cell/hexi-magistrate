@@ -24,6 +24,18 @@ const sights = {
   all: ['河西全境',0,7,106,0,1.08]
 };
 
+// 近赏镜头另存转轴高度。拖动转向时以檐柱、门洞等为中心，减少高楼出画。
+const architectureViews = [
+  ['河西南门', -2.38,15.57,10.3,.48,.585,3.5],
+  ['河西县衙', -8.46,-14.5,7.3,.21,.479,1.6],
+  ['东市铺面', 6.43,6.61,7.15,-1.14,.54,1.8],
+  ['通远客栈', -6.98,9.17,7.65,1.17,.51,1.93],
+  ['慈恩寺塔', 13.17,-15.95,12.3,.36,.625,4.4],
+  ['南关茶楼', 7.3,21.65,8.1,-1.03,.49,1.75],
+  ['榆泉村舍', -46.92,-31.92,7.84,.37,.44,1.25],
+  ['祁连水磨', 44.69,12.72,7.64,-1.08,.55,1.15]
+];
+
 function countyTerrain() {
   const marks = [], cells = new Map();
   const precedence = {road:1,tree:2,river:5,canal:5,wall:6,gate:7,bridge:8};
@@ -49,7 +61,7 @@ function countyView() {
   const clamp = (n,l,h) => Math.max(l,Math.min(n,h));
   const [name,x,z,size,a,p] = sights.gate;
   const view = {name,x,z,size,a,p};
-  let destination;
+  let destination,pivot=0;
   function scale() {
     const wide=clamp((view.size-60)/46,0,1);
     const free=innerHeight-Math.min(212,innerHeight*.35)*wide;
@@ -76,13 +88,17 @@ function countyView() {
   }
   function adjust(mult,angle,tilt=0,u=innerWidth/2,v=innerHeight/2) {
     const before=point(u,v);
+    const offset=pivot/Math.tan(view.p),a=view.a;
     view.size=clamp(view.size*mult,5.6,106);
     view.a+=angle;
     view.p=clamp(view.p+tilt,.37,1.36);
     const after=point(u,v);
-    move(before.x-after.x,before.z-after.z);
+    const next=pivot/Math.tan(view.p);
+    move(before.x-after.x+offset*Math.sin(a)-next*Math.sin(view.a),
+      before.z-after.z+offset*Math.cos(a)-next*Math.cos(view.a));
   }
-  function go([label,x,z,size,a=view.a,p=view.p]) {
+  function go([label,x,z,size,a=view.a,p=view.p,height=0]) {
+    pivot=height;
     const start={...view};
     const angle=a-view.a;
     const next={x,z,size,a:view.a+Math.atan2(Math.sin(angle),Math.cos(angle)),p};

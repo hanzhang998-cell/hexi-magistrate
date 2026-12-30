@@ -34,6 +34,37 @@ function openCounty(){
   function fly(place){
     folio.close();hideInfo();controls.reset();cam.go(place);dirty(true);
   }
+  let returnView=null,viewIndex=0;
+  const gallery=$('#gallery');
+  function visit(index){
+    if(!returnView){
+      const {name,x,z,size,a,p}=cam.view;
+      returnView=[name,x,z,size,a,p];
+      $('#hud').classList.add('touring');gallery.hidden=false;
+    }
+    const total=architectureViews.length;
+    viewIndex=(index+total)%total;
+    const scene=architectureViews[viewIndex];
+    $('#gallery small').textContent='建筑近赏　'+(viewIndex+1)+' / '+total;
+    $('#gallery strong').textContent=scene[0];
+    fly(scene);
+  }
+  function endTour(){
+    if(!returnView)return;
+    $('#hud').classList.remove('touring');gallery.hidden=true;
+    fly(returnView);returnView=null;
+  }
+  $('#tour').onclick=()=>visit(0);
+  $('#prevView').onclick=()=>visit(viewIndex-1);
+  $('#nextView').onclick=()=>visit(viewIndex+1);
+  $('#endTour').onclick=endTour;
+  window.addEventListener('keydown',e=>{
+    if(!returnView||folio.open)return;
+    if(['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();e.stopImmediatePropagation();
+      if(!e.repeat)visit(viewIndex+(e.key==='ArrowLeft'?-1:1));
+    }
+  },true);
   const names={view:'察看',road:'石路',canal:'水渠',bridge:'木桥',wall:'城墙',gate:'门楼',house:'民居',shop:'商铺',farm:'农田',tree:'胡杨',erase:'拆除'};
   for(const [id,name] of Object.entries(names)){
     const btn=document.createElement('button');
@@ -49,10 +80,12 @@ function openCounty(){
   $('#palette').append(openMap);
   countyIcons();
   function select(tool){
+    if(returnView)endTour();
     controls.reset();hideInfo();ui.tool=tool;ui.rotation=0;
     for(const btn of document.querySelectorAll('[data-tool]'))btn.setAttribute('aria-pressed',btn.dataset.tool===tool);
     canvas.classList.toggle('building',!!tool);
     $('#exit').hidden=!tool;
+    $('#tour').hidden=!!tool;
     $('#turn').hidden=!['house','shop','gate','farm','bridge','wall'].includes(tool);
     $('#plot').firstChild.textContent=tool==='bridge'?'前往河滩':'前往空地';
     dirty();
@@ -71,10 +104,12 @@ function openCounty(){
       (plans.length>count?'，跳过 '+(plans.length-count)+' 处':''));
   }
   function history(redo){
+    if(returnView)return;
     if(!work.history(redo))return;
     controls.reset();sync();notify(work.warning()||(redo?'已重做':'已撤销'));
   }
   function inspect({x,z}){
+    if(returnView)return;
     const item=model.at(x,z),place=terrain.at(x,z),free=model.plan('road',x,z).ok;
     const water=model.plan('bridge',x,z).ok;
     const coord=(x<0?'西':'东')+Math.abs(x)+'　'+(z<0?'北':'南')+Math.abs(z);
@@ -130,6 +165,7 @@ function openCounty(){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)folio.close();
   };
   function showAtlas(){
+    endTour();
     modal('全境舆图','<div id="atlasBody"><canvas width="1200" height="880" title="点击地图前往任意地点"></canvas><div class="spots"></div></div><p>点选地名或图上任一处前往。朱框为当前视野。</p>',true);
     for(const [key,place] of Object.entries(sights)){
       const b=document.createElement('button');
@@ -143,7 +179,7 @@ function openCounty(){
   function help(){
     modal('游览与营造',
       '<p><b>游览</b>　拖动或 WASD 平移，滚轮缩放。右键左右拖动转向、上下拖动调俯角。Q / E 也能转向，点「北」归正。</p>'+
-      '<p><b>寻路</b>　点顶部地名或按 M 打开舆图。点小地图也能前往目的地。用「察看」点选地物看详情。</p>'+
+      '<p><b>寻路</b>　点顶部地名或按 M 打开舆图。点「建筑近赏」看门楼、店铺和村舍，用左右箭头切换，Esc 回到原位。</p>'+
       '<p><b>营造</b>　点「前往空地」，选民居试建。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
       '<p><b>触屏</b>　单指拖动，双指捏合、平移或旋转。营造时单指松开即落成。</p>'+
       '<p><b>图册</b>　右键单击或 Esc 退出营造。Ctrl + Z 撤销，Ctrl + Y 重做。工程自动保存到本机，可用书册按钮导出。</p>'+

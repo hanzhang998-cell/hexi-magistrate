@@ -142,11 +142,12 @@
     const color = new T.Color(), batches = new Map();
     const wood = 0x80523c, dark = 0x58413a, tile = 0x666369, rock = 0xb49b81;
     const amber = 0xd9ac63, red = 0xbe4b2e, clay = 0xe1b17b;
-    let vertices, colors;
+    let vertices, colors, courses;
 
-    function vertex(x,y,z) {
+    function vertex(x,y,z,column=0,row=0) {
       vertices.push(x,y,z);
       colors.push(color.r,color.g,color.b);
+      courses.push(column,row);
     }
     function quad(c,a,b,d,e,light=1) {
       color.set(c).multiplyScalar(light);
@@ -172,16 +173,45 @@
       const len = axis.length();
       box(c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,len,r,axis.normalize());
     }
+    // 浅浮雕只留朝外一面。门板、格心、彩绘额枋随构件一次合批。
+    function panel(c,x,y,z,w,h) {
+      quad(c,[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z],[x-w/2,y+h/2,z]);
+    }
+    function lattice(x,y,z,w,h,side) {
+      box(0x704631,x,y,z,w,h,.077);
+      const pane=(c,offset,u,v,a,b)=>panel(c,x+u,y+v,z+side*offset,a,b);
+      pane(0x493932,.040,0,0,w-.06,h-.06);
+      for (let i=-2;i<=2;i++) {
+        const dx=i*w*.163;
+        pane(0xcfb080,.042,dx,0,w*.135,h*.40);
+        pane(0x99714c,.044,dx,h*.326,w*.127,h*.094);
+        pane(0xb89262,.044,dx,-h*.326,w*.127,h*.094);
+      }
+      for (const k of [-1,1]) pane(0xb68a5d,.046,0,k*h*.238,w-.073,.018);
+      box(wood,x,y-h/2,z,w+.073,.056,.146);
+    }
+    function lintel(x,y,z,side) {
+      box(dark,x,y-.195,z+.044*side,.126,.118,.147);
+      box(0xae764d,x,y-.132,z+.088*side,.229,.062,.218);
+      box(wood,x,y-.071,z+.145*side,.109,.069,.286);
+      box(0xb99260,x,y-.069,z+.29*side,.075,.039,.019);
+    }
     function lantern(x,y,z) {
-      box(dark,x,y+.11,z,.019,.28,.019);
-      ball(red,x,y,z,.21,.28,.21);
-      box(amber,x,y-.13,z,.064,.04,.064);
-      box(red,x,y-.20,z,.018,.12,.018);
+      box(dark,x,y+.173,z,.018,.117,.018);
+      ball(red,x,y,z,.216,.267,.216);
+      for (const k of [-1,1]) part(post,0xc69748,x,y+k*.113,z,.12,.029,.12);
+      box(red,x,y-.191,z,.025,.128,.025);
+    }
+    function urn(x,y,z,s) {
+      ball(0x9b6246,x,y+.427*s,z,.81*s,s,.81*s);
+      part(post,0x77412d,x,y+.847*s,z,.49*s,.135*s,.49*s);
+      part(post,0x48332a,x,y+.922*s,z,.347*s,.023*s,.347*s);
     }
 
     // 悬山瓦面在檐角挑起，两端用封山板收边。逐垄微调瓦色。
     function roof(y,z,w,d,h) {
       const n = Math.ceil(w/.18);
+      const rows = Math.ceil(Math.hypot(d/2,h)/.23);
       const at = (u,v,side) => [
         u*w*(.393+.107*v),
         y+h*((1-v)**1.7 + Math.abs(u)**5*(.08+.27*v*v)),
@@ -193,7 +223,8 @@
           for (let k=0; k<4; k++) {
             const a=at(u,k/4,side), b=at(v,k/4,side);
             const c=at(v,(k+1)/4,side), e=at(u,(k+1)/4,side);
-            quad(tile,a,b,c,e,.97+.135*Math.cos(i*4.3+side));
+            const t=1+rows*k/4, s=1+rows*(k+1)/4;
+            quad(tile,[...a,i,t],[...b,i+1,t],[...c,i+1,s],[...e,i,s],.97+.135*Math.cos(i*4.3+side));
             if (k===3) beam(dark,e,c,.062);
             if (i===0 || i===n-1) {
               const p = i ? b : a, q = i ? c : e;
@@ -212,89 +243,186 @@
       const w = shop ? 4.09 : 2.20, z = shop ? -.34 : -.14;
       const depth = shop ? 1.55 : 1.88, y = shop ? 1.61 : 1.45;
       const front = z+depth/2, count = shop ? 5 : 3, span=w/count;
-      box(rock,0,.096,z,w+.24,.19,depth+.24);
+      box(rock,0,.092,z,w+.24,.184,depth+.24);
+      box(0xcbb292,0,.172,z,w+.29,.067,depth+.285);
       box(shop ? 0xe4bb8f : 0xebc99a,0,y/2,z,w,y-.03,depth);
-      box(wood,0,y-.1,z,w+.22,.15,depth+.20);
-      box(wood,0,.25,z,w+.1,.09,depth+.11);
+      box(wood,0,y-.115,z,w+.14,.147,depth+.118);
+      box(wood,0,.25,z,w+.10,.09,depth+.11);
       for (const side of [1,-1]) {
         const face = z+side*depth/2;
+        box(dark,0,y-.047,face+.176*side,w+.31,.068,.076);
+        box(0xbb8f5e,0,y-.174,face+.069*side,w,.029,.022);
         for (let i=0; i<=count; i++) {
           const edge = i*span-w/2;
-          box(wood,edge,y/2,face,.084,y,.09);
+          box(wood,edge,y/2,face,.087,y,.096);
+          box(0xa58b71,edge,.262,face,.143,.139,.171);
+          lintel(edge,y,face,side);
           if (i===count) break;
-          const x=edge+span/2, door=side===1 && i===Math.floor(count/2);
-          box(dark,x,door ? .69 : .88,face,span*.77,door ? 1.18 : .53,.067);
-          for (let j=-1; j<=1; j++) box(0xb38a62,x+span*j*.195,.88,face+side*.044,.022,.5,.027);
-          box(wood,x,.81,face+side*.049,span*.78,.038,.032);
+          const x=edge+span/2;
+          if (side===1 && i===Math.floor(count/2)) {
+            // 对开门有独立裙板、门钉和门槛。
+            box(dark,x,.72,face,span-.082,1.066,.112);
+            for (const k of [-1,1]) {
+              const leaf=x+k*span*.207;
+              panel(wood,leaf,.698,face+.058,span*.377,.944);
+              panel(0x623c2c,leaf,.43,face+.061,span*.29,.272);
+              panel(0x512f24,leaf,.913,face+.061,span*.29,.357);
+              for(let j=-1;j<=1;j++) panel(0xb08256,leaf+j*.054,.913,face+.065,.024,.325);
+              ball(amber,leaf-k*.068,.65,face+.093,.059,.059,.051);
+            }
+            box(0xa47142,x,.239,face+.078,span-.11,.066,.095);
+          } else lattice(x,.875,face,span*.737,.542,side);
         }
-        box(dark,side*w/2,.86,z,.07,.54,.73);
-        for (let j=-2; j<=2; j++) box(0xb38a62,side*(w/2+.05),.86,z+j*.13,.03,.52,.03);
+        // 两侧山墙木框与挑檐下的撑木。
+        box(wood,side*w/2,y*.558,z,.078,y*.862,.086);
+        for(const k of [-1,1]) {
+          const zz=z+k*depth*.244;
+          box(dark,side*w/2,.87,zz,.05,.49,depth*.316);
+          for(let j=-2;j<=2;j++) box(0xc29c68,side*(w/2+.04),.87,zz+j*depth*.054,.027,.416,.026);
+          box(wood,side*w/2,.63,zz,.115,.049,depth*.369);
+        }
       }
       roof(y,z,w+.68,depth+.54,.39*depth+.11);
-      box(0xc1a98d,0,.067,front+.32,1.03,.133,.52);
+      box(0xb39c83,0,.043,front+.36,1.055,.086,.515);
+      box(0xc7b093,0,.128,front+.263,.953,.085,.331);
       if (!shop) {
-        lantern(-w*.36,y-.39,front+.18);
+        for(const side of [-1,1]) lantern(side*span*.54,y-.31,front+.227);
+        urn(.797,0,front+.379,.364);
+        urn(1.064,0,front+.332,.254);
         return;
       }
-      // 靛青布篷、竹竿与柜上货筐。
-      for (let i=-2; i<=2; i++) {
-        const x=i*.8;
-        quad(i%2 ? 0x607e80 : 0x748e8e,[x-.4,1.36,.47],[x+.4,1.36,.47],
-          [x+.4,1.05,1.36],[x-.4,1.05,1.36]);
-        box(0x476365,x,1,1.36,.80,.103,.025);
-      }
-      for (const side of [-1,1]) {
-        part(post,wood,side*1.92,.55,1.32,.067,1.1,.067);
-        lantern(side*1.81,.79,1.40);
-        box(wood,side*1.34,.21,1.03,1.29,.42,.56);
-        box(0xb3855a,side*1.34,.44,1.03,1.36,.07,.61);
-        for (let j=0; j<4; j++) ball(j%2 ? amber : 0xbd7138,side*(.87+j*.31),.56,1.04,.31,.27,.42);
+      // 两幅竹撑靛青布篷在门前分开，布面下垂，前缘缀以浅色布条。
+      for (const k of [-1,1]) {
+        const center=k*1.279;
+        for (let i=0;i<5;i++) {
+          const l=center+(i-2.5)*.32,r=l+.32;
+          const sag=x=>.059*(1-((x-center)/.8)**2);
+          const point=(x,t)=>[x,1.426-.364*t-.072*Math.sin(t*Math.PI)-sag(x)*t,.509+.855*t];
+          const cloth=i%2 ? 0x55797d : 0x6b8d8b;
+          for(let j=0;j<3;j++) quad(cloth,point(l,j/3),point(r,j/3),point(r,(j+1)/3),point(l,(j+1)/3));
+          const a=point(l,1),b=point(r,1);
+          quad(0x486266,a,b,[r,b[1]-.105,b[2]],[l,a[1]-.105,a[2]]);
+          panel(0xd5bb87,(l+r)/2,(a[1]+b[1])/2-.077,1.37,.317,.019);
+        }
+        for (const x of [k*.532,k*2.022]) {
+          part(post,wood,x,.539,1.32,.067,1.078,.067);
+          box(rock,x,.063,1.32,.11,.126,.11);
+          beam(wood,[x,.736,1.32],[x,1.058,1.002],.044);
+        }
+        lantern(k*1.84,.76,1.398);
+        box(wood,center,.209,1.052,1.318,.415,.515);
+        box(0xb3855a,center,.433,1.052,1.364,.072,.567);
+        for (let i=-2;i<=2;i++) {
+          panel(0x623f31,center+i*.24,.222,1.312,.204,.278);
+          panel(0x966340,center+i*.24,.222,1.316,.159,.231);
+        }
+        if (k>0) {
+          for(let i=-1;i<=1;i++) urn(center+i*.344,.469,1.037,.36-(i+1)*.044);
+        } else {
+          for(let i=-1;i<=1;i++) {
+            const x=center+i*.41;
+            part(post,0xaa7649,x,.52,1.046,.399,.117,.399);
+            part(post,0xd2a566,x,.567,1.046,.414,.036,.414);
+            for(let j=0;j<6;j++) {
+              const c=[0xe1ac4a,0xbe673e,0x9a9e53][i+1];
+              ball(c,x+.109*Math.cos(j*1.26),j===5?.674:.604,1.046+.109*Math.sin(j*1.26),.122,.118,.122);
+            }
+          }
+        }
       }
     }
-
     function gate() {
-      // 门洞贯通，前后券石与内壁共用拱弧。
-      box(0xd8bb96,0,.025,0,1.46,.05,3);
+      // 贯通门洞。前后共用拱弧，券石由拱脚逐块排至拱顶的锁石。
       const arch = (angle,r,z) => [Math.cos(angle)*r,1.20+Math.sin(angle)*r,z];
+      box(0xd8bb96,0,.025,0,1.46,.05,3);
       for (const side of [-1,1]) {
         box(clay,side*1.61,1.15,0,1.78,2.30,1.52);
         box(rock,side*1.637,.15,0,1.72,.30,1.63);
-        for (let j=0;j<5;j++) box(rock,side*.827,.12+j*.24,0,.216,.228,1.59);
+        box(0xc5a588,side*1.653,.335,0,1.69,.069,1.69);
+        for (let j=0;j<5;j++) box(j%2 ? 0xae8970 : 0xc19d7c,side*.833,.12+j*.24,0,.232,.228,1.66);
+        // 门扇向内开启，铁箍与门钉在门洞内侧。
+        box(wood,side*.686,.757,0,.055,1.41,1.26);
+        for(const y of [.264,.706,1.23]) {
+          box(dark,side*.655,y,0,.041,.072,1.28);
+          for(let j=-2;j<=2;j++) ball(amber,side*.628,y,j*.237,.046,.046,.046);
+        }
+        const face=side*.835;
         for (let i=0;i<15;i++) {
           const a=i*Math.PI/15, b=(i+1)*Math.PI/15;
           const lo=arch(a,.72,side*.76), hi=arch(b,.72,side*.76);
           quad(clay,lo,hi,[hi[0],2.30,hi[2]],[lo[0],2.30,lo[2]]);
-          quad(i%2 ? 0xb29171 : 0xc7a482,arch(a,.72,side*.79),arch(b,.72,side*.79),
-            arch(b,.932,side*.79),arch(a,.932,side*.79));
-          if (side===1) quad(0x755640,lo,hi,arch(b,.72,-.76),arch(a,.72,-.76));
+          const radius=i===7 ? .987 : .955;
+          const c=arch(a+.006,radius,face), d=arch(b-.006,radius,face);
+          quad(i%2 ? 0xaf9277 : 0xc7a482,arch(a+.006,.717,face),arch(b-.006,.717,face),d,c);
+          quad(0x987463,c,d,arch(b,radius,side*.76),arch(a,radius,side*.76));
+          if (side===1) quad(0x755640,arch(a,.716,.835),arch(b,.716,.835),arch(b,.716,-.835),arch(a,.716,-.835));
         }
-        lantern(side*1.06,1.53,.92);
-        box(wood,side*1.06,1.79,.858,.062,.062,.26);
+        box(0xcdb08c,0,2.17,side*.753,5,.092,.148);
+        box(dark,0,2.275,side*.815,4.96,.068,.157);
+        for(const k of [-1,1]) {
+          const x=k*1.19;
+          box(wood,x,1.824,side*.899,.064,.074,.357);
+          beam(wood,[x,1.595,side*.76],[x,1.81,side*.958],.045);
+          lantern(x,1.568,side*1.023);
+          for(let j=0;j<4;j++) box(wood,k*(.981+j*.405),2.245,side*.84,.125,.139,.289);
+        }
       }
-      box(dark,0,2.32,0,4.98,.13,1.91);
+      // 门楼出挑一圈木廊，柱头斗拱承托檐口，赭红小旗挂在两翼。
+      box(dark,0,2.336,0,4.98,.116,2.043);
+      box(0xb17951,0,2.406,0,4.94,.044,2.016);
       box(0xc38d60,0,2.90,0,3.49,1.1,1.42);
       for (const side of [-1,1]) {
+        box(wood,0,3.291,.731*side,3.637,.107,.091);
+        box(0xc99d61,0,3.245,.782*side,3.596,.029,.022);
+        box(dark,0,3.435,.982*side,3.892,.09,.126);
         for (let i=-2;i<=2;i++) {
-          box(wood,.864*i,2.92,.71*side,.125,1.2,.14);
-          if (i!==2) box(dark,.864*(i+.5),3,.723*side,.59,.48,.041);
+          const x=.864*i;
+          box(wood,x,2.92,.71*side,.125,1.17,.14);
+          lintel(x,3.48,.761*side,side);
+          if (i!==2) lattice(x+.432,2.982,.721*side,.62,.461,side);
         }
-        box(dark,0,2.28,side*.993,1.25,.35,.094);
-        box(amber,0,2.28,side*1.043,.93,.075,.013);
+        for(const h of [2.531,2.717]) box(wood,0,h,.947*side,4.641,.043,.049);
+        for(let j=-6;j<=6;j++) box(dark,j*.378,2.596,.945*side,.046,.358,.05);
+        box(dark,0,2.306,side*1.055,1.206,.326,.096);
+        panel(amber,0,2.306,side*1.108,1.12,.257);
+        panel(0x3a4037,0,2.306,side*1.114,1.079,.219);
+        // 菱形铜饰与两旁刻纹。
+        for (const k of [-1,1]) {
+          for(const j of [-1,1]) {
+            beam(amber,[0,2.306+j*.085,side*1.129],[k*.15,2.306,side*1.129],.024);
+            panel(amber,k*.324,2.306+j*.027,side*1.121,.232,.018);
+          }
+        }
+        const x=side*2.267;
+        box(wood,x,2.96,0,.061,1.096,.061);
+        ball(amber,x,3.542,0,.105,.127,.105);
+        quad(red,[x,3.45,0],[x,3.36,.567],[x,3.046,.537],[x,3.115,0]);
       }
       roof(3.48,0,4.56,2.52,.95);
     }
 
     function wall() {
-      box(clay,0,1.12,0,1,2.24,.84);
-      box(rock,0,.18,0,1,.36,.95);
-      box(0xab825e,0,2.27,0,1,.12,.98);
+      // 墙脚宽、墙头收分。面层沿夯筑层次变色，城垛的射孔留空。
+      box(rock,0,.143,0,1,.286,.947);
+      box(0xc6a98a,0,.315,0,1,.067,.982);
+      box(0xb18b68,0,2.199,0,1,.193,.854);
+      box(0x99785f,0,2.295,0,1,.056,.924);
+      const edge = (x,y,side)=>[x,y,side*(.485-y*.049)];
       for (const side of [-1,1]) {
-        box(0xdeae76,0,2.48,side*.338,.58,.31,.25);
-        box(0x906e59,0,2.65,side*.338,.63,.058,.29);
-        box(0xd8a574,0,.81,side*.42,1,.047,.012);
-        box(0xe6b884,-.21,1.54,side*.42,.29,.12,.012);
+        const x=side*.5;
+        quad(clay,edge(x,.338,1),edge(x,.338,-1),edge(x,2.12,-1),edge(x,2.12,1));
+        for(let i=0;i<7;i++) {
+          const a=.338+.253*i, b=a+.253;
+          quad(clay,edge(-.5,a,side),edge(.5,a,side),edge(.5,b,side),edge(-.5,b,side),.969+.041*Math.sin(5*i));
+        }
+        const z=side*.317;
+        box(0xdeae76,0,2.369,z,1,.103,.195);
+        for(const k of [-1,1]) box(clay,k*.182,2.519,z,.248,.204,.202);
+        box(0x966f50,0,2.625,z,.631,.05,.251);
+        box(0xb4977a,0,2.661,z,.662,.036,.284);
       }
     }
+
     function farm() {
       box(0xb29565,0,.024,0,5,.048,3);
       for (const side of [-1,1]) {
@@ -344,25 +472,42 @@
       }
     }
     function bridge() {
-      for (let i=-2;i<=2;i++) box(i%2 ? 0x9b7250 : 0xb58760,0,.155,i*.2,.977,.113,.192);
+      // 桥板间留缝，钉头落在纵梁上。斜撑与扶手到格界相接，长桥不加中间堵板。
+      for (let i=-2;i<=2;i++) {
+        box(i%2 ? 0x9b7250 : 0xb58760,0,.155,i*.2,.977,.113,.192);
+        for (const side of [-1,1]) {
+          const x=side*.324, z=i*.2;
+          quad(dark,[x-.017,.215,z-.017],[x+.017,.215,z-.017],[x+.017,.215,z+.017],[x-.017,.215,z+.017]);
+        }
+      }
       for (const side of [-1,1]) {
+        const x=side*.424;
         box(dark,side*.324,.068,0,.088,.133,1);
-        box(wood,side*.434,.718,0,.065,.071,1);
-        box(wood,side*.434,.456,0,.046,.042,1);
-        box(wood,side*.434,.493,0,.092,.677,.092);
-        box(amber,side*.434,.846,0,.118,.065,.118);
+        box(0x68422d,x,.703,0,.074,.067,1);
+        box(0xb47c4e,x,.743,0,.083,.028,1);
+        box(wood,x,.398,0,.054,.051,1);
+        box(wood,x,.493,0,.092,.677,.092);
+        box(dark,x,.234,0,.134,.108,.151);
+        box(dark,x,.815,0,.125,.043,.125);
+        ball(amber,x,.853,0,.106,.089,.106);
+        for(const k of [-1,1]) {
+          beam(wood,[x,.424,0],[x,.689,.446*k],.038);
+          box(wood,x,.536,.444*k,.046,.282,.049);
+          box(0xc28b54,x,.39+k*.037,0,.109,.022,.118);
+        }
       }
     }
     function geometry(kind,banks) {
-      vertices=[]; colors=[];
+      vertices=[]; colors=[]; courses=[];
       if (kind==='house' || kind==='shop') dwelling(kind==='shop');
       else if (kind==='canal') canal(banks);
       else ({ gate, wall, farm, tree, road, bridge })[kind]();
       const geo = new T.BufferGeometry();
       geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+      geo.setAttribute('course',new T.Float32BufferAttribute(courses,2));
       geo.computeVertexNormals();
-      vertices = colors = null;
+      vertices = colors = courses = null;
       return geo;
     }
 

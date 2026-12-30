@@ -17,6 +17,7 @@ for (const file of ['demo/three.min','county/land','county/town','county/build',
 }
 const { THREE:T, countyTerrain, countyView, countyWorks, countyStroke } = context;
 const sights = vm.runInContext('sights',context);
+const viewsOfBuildings = vm.runInContext('architectureViews',context);
 const terrain = countyTerrain();
 const scene = new T.Scene();
 context.makeCountyLand(T,scene,terrain.mark);
@@ -24,6 +25,23 @@ context.makeCountyTown(T,scene,terrain.mark);
 const works = countyWorks(terrain);
 const { model, commit, history, file } = works;
 const stroke = (tool,x,z,endX,endZ,rot=0) => countyStroke(model,tool,rot,{x,z},{x:endX,z:endZ});
+
+// 单一瓦面坐标覆盖全部屋顶，非瓦件可以为零。负行坐标表示夯土。
+let tiled=0,plaster=false;
+scene.traverse(node=>{
+  const uv=node.geometry?.attributes?.course;
+  if(!uv)return;
+  assert.equal(uv.count,node.geometry.attributes.position.count);
+  assert.equal(uv.itemSize,2);
+  assert(uv.array.every(Number.isFinite));
+  let roof=false;
+  for(let i=0;i<uv.count;i++){
+    if(uv.getY(i)>0)roof=true;
+    if(uv.getY(i)<0)plaster=true;
+  }
+  if(roof)tiled++;
+});
+assert(tiled>=2&&plaster,'县城和郊外均应有铺瓦面，且城墙有夯土纹理');
 
 // 关键地标的真实占地，包括城门覆盖主街、东津桥覆盖河道。
 for (const [x,z] of [[0,20],[0,-20],[24,0],[-24,0]]) assert.equal(terrain.kind(x,z),'gate');
@@ -108,6 +126,21 @@ assert.equal(JSON.parse(recovery.file()).buildings.length,1);
 
 // 舆图投影同时比对 Three 正交相机与反算落点，避免正反公式同错仍然通过。
 const close = (a,b) => assert(Math.abs(a-b)<1e-7,a+' 与 '+b+' 不符');
+assert.equal(viewsOfBuildings.length,8);
+context.innerWidth=1366;
+context.innerHeight=768;
+for(const view of viewsOfBuildings){
+  const cam=countyView();
+  cam.go(view);cam.advance(1000);
+  const [,x,z,,a,p,h]=view;
+  const pivot=[x+Math.sin(a)*h/Math.tan(p),z+Math.cos(a)*h/Math.tan(p),h];
+  for(const yaw of [-.87,Math.PI/2,.31,Math.PI]){
+    cam.adjust(1,yaw,.06);
+    const [u,v]=cam.screen(...pivot);
+    close(u,683);close(v,384);
+  }
+}
+console.log('通过城郊屋瓦、夯土材质坐标和 8 个建筑近赏旋转中心检查。');
 let views = 0;
 for (const [width,height] of [[1440,900],[390,844],[844,390]]) {
   context.innerWidth=width;

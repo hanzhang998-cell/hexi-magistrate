@@ -54,6 +54,24 @@ async function desktop(browser) {
   await click('#help');
   assert.match(await page.locator('#folio').innerText(),/营造/);
   await click('#folio .cross');
+  const initialAngle=await angle(page);
+  await click('#tour');
+  assert(await page.locator('#palette').isHidden());
+  assert.equal(await page.locator('#gallery strong').innerText(),'河西南门');
+  await click('#prevView');
+  assert.equal(await page.locator('#gallery strong').innerText(),'祁连水磨');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('#gallery strong').innerText(),'河西南门');
+  await click('#nextView');
+  await arrived(page,'河西县衙');
+  await page.mouse.click(x,y);
+  assert(await page.locator('#info').isHidden());
+  await page.keyboard.press('Escape');
+  await arrived(page,'南门长街');
+  assert(await page.locator('#palette').isVisible());
+  assert(Math.abs(parseFloat((await angle(page)).slice(7))-parseFloat(initialAngle.slice(7)))<1e-5);
+  assert.equal((await buildings(page)).length,0);
+  console.log('通过建筑近赏、首尾切换、退出后恢复原镜头和防误建检查。');
   await expectCameraChange(()=>drag('left',x,x+115));
   assert(await page.locator('#info').isHidden());
   const startAngle=await angle(page);
@@ -139,6 +157,11 @@ async function desktop(browser) {
 async function touch(browser) {
   const page = await open(browser,true);
   const tap = selector => page.locator(selector).tap();
+  await tap('#tour');
+  await tap('#nextView');
+  assert.equal(await page.locator('#gallery strong').innerText(),'河西县衙');
+  await tap('#endTour');
+  assert(await page.locator('#palette').isVisible());
   await tap('#plot');
   await arrived(page,'城东新坊');
   await tap(tool('house'));

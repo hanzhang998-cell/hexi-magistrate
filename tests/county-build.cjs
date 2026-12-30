@@ -115,6 +115,31 @@ for (const kind of Object.keys(tools)) {
     assert(min.y>=-eps && max.y>0, kind + ' 底面越界');
     assert(min.x>=p.x-p.w/2-eps && max.x<=p.x+p.w/2+eps, kind+' 东西越界');
     assert(min.z>=p.z-p.d/2-eps && max.z<=p.z+p.d/2+eps, kind+' 南北越界');
+    if (kind==='gate' || kind==='bridge') {
+      // 沿实际朝向检查通道，避免添加门扇、横撑后堵住门洞或桥面。
+      for (const dx of [-.30,0,.30]) {
+        const eye = new T.Vector3(dx,kind==='gate'?1.43:.5,-2).applyMatrix4(matrix);
+        const dir = new T.Vector3(0,0,1).transformDirection(matrix);
+        const ray = new T.Raycaster(eye,dir,0,4);
+        assert.equal(ray.intersectObject(mesh).length,0,kind+' 通道受阻');
+      }
+    }
+    if (turn!==0) continue;
+    // 同一材质的非瓦面三角形三个顶点全部清零，避免着色时把横梁、立柱误作瓦片。
+    const {course,position}=mesh.geometry.attributes;
+    assert.equal(course.count,position.count);
+    assert.equal(course.itemSize,2);
+    let tiles=0;
+    for (let i=0;i<course.count;i+=3) {
+      const roof=course.getY(i)>0;
+      for (let j=i;j<i+3;j++) {
+        const u=course.getX(j),v=course.getY(j);
+        if (roof) assert(Number.isFinite(u) && u>=0 && Number.isFinite(v) && v>=1);
+        else assert(u===0 && v===0);
+      }
+      if (roof) tiles++;
+    }
+    assert.equal(tiles>0,['house','shop','gate'].includes(kind),kind+' 瓦面标记错误');
   }
 }
 
@@ -138,4 +163,4 @@ for(let i=0;i<30;i++) {
   assert.equal(group.children.length,batches);
   assert.equal(roadMesh.count,61);
 }
-console.log('通过营造地界、旋转、占地保护、架桥、门楼、拆除、图册原子还原及 9 类模型合批测试。');
+console.log('通过营造地界、旋转、占地保护、门桥通行、瓦面标记、拆除、图册原子还原及 9 类模型合批测试。');

@@ -43,13 +43,17 @@ window.makeCountyLand = function (T, scene, mark) {
     add(timber,c,v.x,v.y,v.z,r,len,r)
   }
   // 地貌与屋面按顶点着色，薄瓦、田垄、沙纹采用双面笔触。
-  const vertices=[],colors=[]
-  function quad(a,b,c,d,tone,gain=1) {
+  const vertices=[],colors=[],course=[]
+  function quad(a,b,c,d,tone,gain=1,tile=null) {
     ink.set(tone).multiplyScalar(gain)
     for(const p of [a,b,c,c,d,a]){
       vertices.push(...p)
       colors.push(ink.r,ink.g,ink.b)
     }
+    if(tile){
+      const [l,r,t,bottom]=tile
+      course.push(l,t,r,t,r,bottom,r,bottom,l,bottom,l,t)
+    }else course.push(0,0,0,0,0,0,0,0,0,0,0,0)
   }
   function flat(x,z,w,d,y,tone,gain=1){
     const l=x-w/2,r=x+w/2,n=z-d/2,s=z+d/2
@@ -215,6 +219,8 @@ window.makeCountyLand = function (T, scene, mark) {
   const chimneys=[]
   function roof(x,y,z,w,d,turn,rich){
     const tone=pick(tiles), rise=Math.min(1.39,d*.31), rows=Math.ceil(w/(rich?.157:.264)), steps=rich?5:3
+    // 每段的瓦垄数与材质坐标分开，保留旧地图的随机序列和地块边界。
+    const courses=d*.5/(steps*.23), flutes=rich?1:2
     function ridgePoint(a,t,side){
       const u=a*w*(.412+.088*t), v=t*side*d*.5
       const h=rise*(Math.max(0,1-t)**1.74+Math.abs(a)**5*(.081+.26*t*t))
@@ -226,15 +232,16 @@ window.makeCountyLand = function (T, scene, mark) {
         for(let j=0;j<steps;j++){
           const a=ridgePoint(u,j/steps,side),b=ridgePoint(v,j/steps,side)
           const c=ridgePoint(v,(j+1)/steps,side),e=ridgePoint(u,(j+1)/steps,side)
-          quad(a,b,c,e,tone,tint*range(.97,1.03))
-          if(rich&&i%2===0)rod(0x867d74,a,e,.03)
+          quad(a,b,c,e,tone,tint*range(.97,1.03),[i*flutes,(i+1)*flutes,1+j*courses,1+(j+1)*courses])
           if(j===steps-1) {
-            rod(roofEdge,e,c,.082)
-            if(rich)rod(wood,[e[0],e[1]-.084,e[2]],[c[0],c[1]-.084,c[2]],.062)
+            const below=(p,h)=>[p[0],p[1]-h,p[2]]
+            quad(e,c,below(c,.084),below(e,.084),roofEdge)
+            quad(below(e,.084),below(c,.084),below(c,.129),below(e,.129),rich?oak:wood)
+            if(rich||i%2===0)rod(roofEdge,e,c,.059)
           }
           if(i===0||i===rows-1){
             const p=i?b:a,q=i?c:e
-            quad(p,q,[q[0],y-.062,q[2]],[p[0],y-.062,p[2]],wood)
+            quad(p,q,[q[0],y-.062,q[2]],[p[0],y-.062,p[2]],rich?0xb78460:0xd2a678)
             rod(roofEdge,p,q,.092)
           }
         }
@@ -243,16 +250,150 @@ window.makeCountyLand = function (T, scene, mark) {
         const tip=ridgePoint(end*1.04,1.05,side)
         tip[1]+=.094
         rod(roofEdge,ridgePoint(end,1,side),tip,.085)
+        // 山花露梁，梁头随山墙斜面收进，檐角上挑。
+        const gable=(t,h)=>{
+          const p=ridgePoint(end,t,side)
+          p[turn?2:0]+=end*(turn?-.025:.025)
+          p[1]=y+h
+          return p
+        }
+        rod(beam,gable(0,.014),gable(1,.014),.092)
+        rod(wood,gable(0,.07),gable(.59,.07+rise*.218),.059)
+        for(const t of [.32,.65,.94]){
+          rod(wood,gable(t,.028),gable(t,ridgePoint(end,t,side)[1]-y-.016),.058)
+        }
+        if(rich)rod(roofEdge,tip,[tip[0],tip[1]+.096,tip[2]],.084)
       }
     }
-    rod(roofEdge,ridgePoint(-1,0,1),ridgePoint(1,0,1),.129)
     for(const sign of sides){
+      for(const [a,b] of [[0,.73],[.73,1]])rod(roofEdge,ridgePoint(a*sign,0,1),ridgePoint(b*sign,0,1),.157)
+      const center=ridgePoint(sign,0,1)
+      const foot=[...center]
+      foot[1]=y
+      rod(beam,foot,center,.114)
       const tip=ridgePoint(sign*1.082,0,1)
       tip[1]+=.11
-      rod(roofEdge,ridgePoint(sign,0,1),tip,.1)
+      rod(roofEdge,center,tip,.13)
+      if(rich){
+        const crest=ridgePoint(sign*1.061,0,1)
+        crest[1]+=.265
+        rod(roofEdge,tip,crest,.117)
+        rod(roofEdge,center,crest,.102)
+      }
     }
   }
-  function house(label,x,z,w,d,{floors=1,turn=false,rich=false,kind='house',smoke=false}={}){
+  // 门扇、花棂和各店匾额共用一张彩绘图集。门框、窗台、挑梁另用实体木料。
+  const panels=new Map()
+  function panel(id,corners){
+    if(!panels.has(id))panels.set(id,[])
+    panels.get(id).push(corners)
+  }
+  function paintPanels(){
+    if(typeof document==='undefined')return
+    const atlas=document.createElement('canvas')
+    atlas.width=1024
+    atlas.height=256*Math.ceil(panels.size/4)
+    const ctx=atlas.getContext('2d'), points=[], uv=[]
+    function rect(c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+    function frame(c,x,y,w,h,t){ctx.strokeStyle=c;ctx.lineWidth=t;ctx.strokeRect(x,y,w,h)}
+    function disc(c,x,y,r){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill()}
+    let n=0
+    for(const [id,items] of panels){
+      const x=n%4*256,y=Math.floor(n/4)*256
+      ctx.save()
+      ctx.translate(x,y)
+      const dark='#49332a',pine='#a16d42',gold='#efc780'
+      rect(dark,0,0,256,256)
+      if(id==='榫门'||id==='朱门'){
+        for(const offset of [10,132]){
+          const colored=id==='朱门'
+          for(let i=0;i<4;i++)rect(colored?'#963d28':i%2?'#855234':'#78472f',offset+29*i,10,27,236)
+          for(const h of [29,207])rect(dark,offset,h,114,16)
+          for(const h of [37,215])for(const k of [15,98])disc('#d39f56',offset+k,h,4)
+          const cx=offset+(offset===10?82:30)
+          disc(dark,cx,109,15);disc(gold,cx,109,6)
+          disc('#d4994e',cx,123,11);disc(dark,cx,123,7)
+          frame(pine,offset,10,114,236,5)
+        }
+      }else if(id.startsWith('窗')){
+        const rich=id==='窗阁', paper=id==='窗纸'
+        const trim=rich?'#ba8651':paper?'#72452e':'#a6734b'
+        rect(paper?'#e8c289':rich?'#563a2e':'#4f4033',12,12,232,232)
+        for(let i=1;i<6;i++)rect(trim,40*i+2,12,11,232)
+        for(const j of rich?[43,82,170,209]:[57,190])rect(trim,12,j,232,11)
+        if(rich)for(const i of [28,107,188])frame('#e5b56f',i,105,39,39,7)
+        frame(trim,15,15,226,226,14)
+      }else{
+        const banner=id.length===1
+        rect(banner?'#9b3e2e':'#43392e',0,0,256,256)
+        ctx.scale(1,banner?1:3.72)
+        frame(gold,6,5,244,banner?246:58,banner?7:2)
+        ctx.textAlign='center'
+        ctx.textBaseline='middle'
+        ctx.fillStyle='#ffe3a0'
+        ctx.font='bold '+(banner?167:48)+'px KaiTi,STKaiti,serif'
+        ctx.fillText(id,128,banner?134:36,220)
+      }
+      ctx.restore()
+      for(const corners of items)for(const i of [0,1,2,0,2,3]){
+        points.push(...corners[i])
+        uv.push((x+(i===1||i===2?253:3))/atlas.width,1-(y+(i<2?253:3))/atlas.height)
+      }
+      n++
+    }
+    const tex=new T.CanvasTexture(atlas)
+    tex.colorSpace=T.SRGBColorSpace
+    tex.anisotropy=8
+    const geo=new T.BufferGeometry()
+    geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    geo.computeVertexNormals()
+    root.add(new T.Mesh(geo,new T.MeshLambertMaterial({map:tex})))
+  }
+  // 瓮、木柴、粮袋和檐下晾物都靠墙放置。只用房址选样，不额外消耗地貌的随机数。
+  function furnish(point,trim,style,unit,rich){
+    const side=style%2?1:-1
+    const a=unit*side
+    if(rich){
+      for(const k of sides){
+        const b=a+k*.194
+        trim(0xb68d60,b,.226,.366,.335,.295,.144)
+        for(const h of [.117,.337])trim(wood,b,h,.373,.056,.312,.144)
+        part(orb,linen,...point(b,.497,.15),.319,.365,.309)
+        part(log,straw,...point(b,.684,.15),.138,.078,.138)
+      }
+    }else if(style<2){
+      for(const k of sides){
+        const s=k>0?.36:.265, u=a+k*.192
+        part(orb,k>0?0xa3613e:0x82775f,...point(u,.115+.55*s,.163),s,s*1.24,s)
+        part(log,wood,...point(u,.115+1.111*s,.163),.63*s,.083,.63*s)
+        part(log,beam,...point(u,.161+1.111*s,.163),.434*s,.01,.434*s)
+      }
+    }else{
+      for(let j=0;j<3;j++){
+        trim(j%2?oak:wood,a,.161+j*.087,.71-j*.047,.086,.172,.173)
+      }
+      for(const k of sides)trim(straw,a+.173*k,.243,.037,.281,.195,.171)
+    }
+    if(style===3){
+      for(const k of sides)rod(wood,point(-a+k*.29,.098,.236),point(-a+k*.29,1.24,.096),.036)
+      for(let j=0;j<6;j++)trim(oak,-a,.24+j*.174,.63,.043,.047,.213-j*.021)
+    }else{
+      trim(wood,-a,1.189,.868,.049,.061,.205)
+      for(const k of sides)rod(beam,point(-a+k*.38,1.189,.205),point(-a+k*.38,1.322,.041),.044)
+      for(let j=0;j<3;j++){
+        const u=-a+(j-1)*.241
+        if(style===0){
+          trim([0x718383,0xe6c993,0xa65d47][j],u,.966,.203,.449,.039,.213)
+          trim(linen,u,.815,.207,.039,.044,.214)
+        }else{
+          rod(straw,point(u,1.19,.21),point(u,.87,.21),.023)
+          for(let i=0;i<3;i++)part(orb,i===2?straw:0xca8c3c,...point(u+.038*(i%2),1.098-i*.093,.223),.117,.148,.107)
+        }
+      }
+    }
+  }
+  function house(label,x,z,w,d,{floors=1,turn=false,rich=false,kind='house',smoke=false,front=1}={}){
     mark(kind,x,z,w+.53,d+.53,label)
     const height=rich?1.63:range(1.34,1.54), tint=pick(clay)
     shade(x-.16,z+.14,w*1.53,d*1.66)
@@ -262,43 +403,70 @@ window.makeCountyLand = function (T, scene, mark) {
       box(tint,x,floor+height/2,z,w,height,d)
       box(wood,x,floor+.17,z,w+.097,.083,d+.103)
       box(beam,x,floor+height-.08,z,w+.28,.157,d+.28)
-      for(const side of [0,1]){
+      if(level)box(beam,x,floor+.014,z,w+.67,.102,d+.67)
+      for(const side of [0,1])for(const sign of sides){
         const width=side?d:w, depth=side?w:d
-        const sign=side?(x>0?-1:1):1
-        const n=Math.max(3,Math.floor(width/.96))
+        const street=side?kind==='shop'&&sign===-Math.sign(x):sign===front
+        const n=street||rich?3:2, unit=width/n
+        const style=Math.abs(Math.round(x*31+z*17))%4
+        function point(u,y,off){
+          const t=depth*.5+off
+          return [x+sign*(side?t:u),floor+y,z+sign*(side?-u:t)]
+        }
         function trim(c,u,y,b,h,thick=.058,off=.017){
-          const t=sign*(depth*.5+off)
-          box(c,x+(side?t:u),floor+y,z+(side?u:t),side?thick:b,h,side?b:thick)
+          box(c,...point(u,y,off),side?thick:b,h,side?b:thick)
+        }
+        function paint(id,u,y,w,h,off){
+          panel(id,[point(u-w*.5,y-h*.5,off),point(u+w*.5,y-h*.5,off),
+            point(u+w*.5,y+h*.5,off),point(u-w*.5,y+h*.5,off)])
         }
         for(let j=0;j<=n;j++){
-          let a=(j/n-.5)*width
-          trim(wood,a,height/2,.096,height,.09)
+          const post=(j/n-.5)*width
+          if(!side||j>0&&j<n)trim(wood,post,height/2,.112,height,.112,0)
+          if(street||rich){
+            trim(wood,post,height-.093,.126,.133,.391,.134)
+            rod(oak,point(post,height-.359,.042),point(post,height-.143,.277),.081)
+            if(!level)trim(stone,post,.12,.157,.238,.164,.012)
+          }
           if(j===n)break
-          a+=width/(2*n)
-          const door=!level&&j===Math.floor(n/2)
-          const unit=width/n
-          trim(door?0x6a4835:beam,a,height*(door?.45:.56),unit*.73,height*(door?.82:.46))
-          if(rich){
-            for(let k=-2;k<=2;k++)trim(0xb18254,a+k*.116*unit,height*.56,.028,height*.445,.028,.057)
-            trim(0xc49265,a,height*.583,unit*.75,.042,.03,.065)
-            trim(wood,a,height*.91,.17,.23,.3)
-            if(level){
-              trim(oak,a,.44,unit,.07,.065,.27)
-              for(let k=-2;k<=2;k++)trim(oak,a+k*unit*.19,.22,.04,.44,.04,.27)
-            }
+          const a=post+unit/2
+          if(!level&&street&&j===1){
+            trim(beam,a,height*.46,unit*.83,height*.81,.085)
+            paint(rich?'朱门':'榫门',a,height*.46,unit*.83,height*.81,.066)
+            trim(oak,a,height*.88,unit*.97,.087,.138,.055)
+            trim(0xb8a48c,a,.018,unit*1.09,.121,.37,.102)
+          }else{
+            const small=!rich&&!street, width=small?.68:unit*.75, h=height*(small?.33:.457), cy=height*(small?.65:.566)
+            trim(beam,a,cy,width,h,.067)
+            paint(rich?'窗阁':style%2?'窗纸':'窗木',a,cy,width,h,.058)
+            trim(wood,a,cy-h*.5,width+.1,.063,.129,.05)
           }
         }
+        if(level){
+          trim(wood,0,.465,width+.56,.071,.084,.273)
+          trim(oak,0,.15,width+.56,.052,.059,.273)
+          for(let j=0;j<=16;j++)trim(j%4?oak:beam,(j/16-.5)*(width+.54),.254,j%4?.039:.076,.421,.048,.273)
+        }
+        const shopFront=label==='南关茶楼'?1:0
+        if(rich&&street&&side===shopFront&&level===floors-1){
+          const b=Math.min(1.88,width*.54)
+          trim(beam,0,height-.272,b+.075,.45,.065,.336)
+          paint(label,0,height-.272,b,.417,.382)
+        }
+        if(!level&&!side&&sign===front)furnish(point,trim,style,unit,rich)
       }
     }
     const top=.12+floors*height
     roof(x,top,z,(turn?d:w)+.79,(turn?w:d)+.79,turn,rich)
     if(rich)for(const side of sides){
-      lantern(x+side*w*.39,top-.46,z+d*.5+.29)
+      lantern(x+side*w*.39,top-.46,z+front*(d*.5+.29))
       lantern(x-Math.sign(x)*(w*.5+.27),top-.44,z+side*d*.37)
     }
     if(smoke){
       box(0xb69069,x+.65,top+.64,z-.4,.285,1.45,.29)
-      box(beam,x+.65,top+1.33,z-.4,.35,.096,.358)
+      box(wood,x+.65,top+1.23,z-.4,.3,.061,.304)
+      box(roofEdge,x+.65,top+1.33,z-.4,.35,.096,.358)
+      flat(x+.65,z-.4,.213,.22,top+1.381,0x493b34)
       chimneys.push([x+.65,top+1.41,z-.4])
     }
   }
@@ -306,9 +474,12 @@ window.makeCountyLand = function (T, scene, mark) {
   // 南门茶坊、脚店。摊棚退在官道外，布面下垂，以楹柱、陶瓮和筐货补近景。
   function booth(side,z,dye){
     const x=3*side
+    const goods=side===1?(z<26?'茶':'布'):(z<26?'枣':'陶')
     mark('shop',x,z,1.55,2.78,'南关茶摊')
     shade(x,z,2.2,3.5)
-    const pt=(t,v)=>[side*(2.23+1.64*t),1.38+.51*t-.17*sin(t*Math.PI)+.078*v*v,z+1.35*v]
+    // 单层店的棚布系在檐口之下，茶楼则系在楼板下方。
+    const pitch=goods==='茶'?.314:.158
+    const pt=(t,v)=>[side*(2.23+1.44*t),1.38+pitch*t-.081*sin(t*Math.PI)+.058*v*v,z+1.35*v]
     for(let i=0;i<5;i++)for(let j=0;j<8;j++){
       const a=i/5,b=(i+1)/5,c=j/4-1,d=c+.25
       quad(pt(a,c),pt(a,d),pt(b,d),pt(b,c),dye,j%2?1:.84)
@@ -316,15 +487,53 @@ window.makeCountyLand = function (T, scene, mark) {
     for(const k of sides){
       rod(wood,[2.32*side,.02,z+1.24*k],pt(0,k),.065)
       rod(wood,pt(0,k),pt(1,k),.065)
+      rod(oak,[2.32*side,.93,z+1.24*k],pt(.36,k),.055)
+      rod(wood,[2.32*side,.997,z+1.24*k],pt(0,k*.726),.04)
     }
     rod(beam,pt(0,-1),pt(0,1),.054)
+    for(let i=0;i<8;i++){
+      const a=pt(0,i/4-1),b=pt(0,(i+1)/4-1)
+      const trim=(p,h)=>[p[0],p[1]-h,p[2]]
+      quad(a,b,trim(b,.133),trim(a,.133),dye,i%2?.9:1.1)
+      quad(trim(a,.133),trim(b,.133),trim(b,.161),trim(a,.161),linen)
+    }
+    const tag=(u,y)=>[side*2.19,y,z+.918+side*u]
+    rod(wood,tag(-.238,1.218),tag(.238,1.218),.036)
+    panel(goods,[tag(-.21,.794),tag(.21,.794),tag(.21,1.218),tag(-.21,1.218)])
+    for(const k of sides)rod(straw,tag(k*.162,1.219),[side*2.25,1.385,z+.918+side*k*.162],.02)
     box(wood,x,.24,z,.75,.42,1.79)
     box(oak,x,.46,z,.85,.08,1.91)
+    box(dye,side*2.609,.264,z,.039,.303,1.72)
+    for(const k of sides)box(straw,side*2.588,.264+k*.107,z,.022,.025,1.68)
     for(let j=-1;j<=1;j++){
-      part(log,straw,x,.55,z+.54*j,.47,.11,.47)
-      for(let k=0;k<6;k++){
-        const r=k?.137:0
-        part(orb,[0xca6734,0xd1a04c,0x949961][j+1],x+cos(k*1.256)*r,k?.67:.74,z+.54*j+r*sin(k*1.256),.145,.15,.144)
+      const b=z+.551*j
+      if(goods==='布'){
+        for(let i=0;i<3;i++){
+          const a=x+(i-1)*.224
+          const hue=[0xd5a460,0x647973,0x91452f,0xb8ad80,0x586780][i+j+1]
+          part(log,hue,a,.626,b,.232,.504,.232,0,Math.PI/2)
+          part(log,straw,a,.626,b,.241,.044,.241,0,Math.PI/2)
+        }
+      }else if(goods==='茶'){
+        if(!j){
+          ball(0x996340,x,.685,b,.372,.337,.372)
+          part(log,beam,x,.852,b,.187,.052,.187)
+          rod(wood,[x,.622,b+.087],[x-.204,.826,b+.211],.097)
+        }else for(const k of sides){
+          part(log,linen,x+k*.142,.583,b,.213,.167,.213)
+          part(log,wood,x+k*.142,.669,b,.179,.017,.179)
+        }
+      }else if(goods==='陶'){
+        const h=j?.364:.513
+        ball(j===-1?0xb58654:j?0x896044:0x698281,x,.5+h*.48,b,.348,h,.348)
+        part(log,wood,x,.51+h*.91,b,.229,.094,.229)
+        part(log,beam,x,.561+h*.91,b,.161,.015,.161)
+      }else{
+        part(log,straw,x,.55,b,.47,.11,.47)
+        for(let k=0;k<6;k++){
+          const r=k?.137:0
+          part(orb,[0xca6734,0xd1a04c,0x949961][j+1],x+cos(k*1.256)*r,k?.67:.74,b+r*sin(k*1.256),.145,.15,.144)
+        }
       }
     }
     lantern(2.31*side,1.09,z-1.04,.125)
@@ -361,9 +570,22 @@ window.makeCountyLand = function (T, scene, mark) {
       const a=tau*j/12
       box(j%2?0xc7b08f:stone,x+.7*sin(a),.429,z+.7*cos(a),.36,.24,.219,a)
     }
-    for(const side of sides)box(wood,x+side*.97,.94,z,.124,1.86,.124)
+    for(const side of sides){
+      const post=x+side*.97
+      box(wood,post,.94,z,.124,1.86,.124)
+      box(stone,post,.144,z,.24,.294,.236)
+      box(wood,post,1.769,z,.143,.12,1.63)
+      for(const k of sides)rod(oak,[post,1.329,z],[post,1.752,z+k*.58],.071)
+    }
     rod(beam,[x-1.25,1.3,z],[x+1.25,1.3,z],.16)
-    rod(straw,[x,1.3,z],[x,.46,z],.033)
+    for(let i=-3;i<=3;i++)rod(straw,[x+i*.064,1.3,z],[x+i*.064+.058,1.3,z],.239)
+    rod(wood,[x+1.19,1.3,z],[x+1.19,1.01,z+.133],.084)
+    rod(beam,[x+1.16,1.01,z+.133],[x+1.416,1.01,z+.133],.068)
+    rod(straw,[x,1.3,z+.099],[x,.834,z+.096],.033)
+    for(const k of sides)rod(oak,[x,.841,z+.096],[x+.159*k,.665,z+.096],.037)
+    part(log,wood,x,.546,z+.096,.328,.302,.328)
+    for(const h of [.457,.625])part(log,beam,x,h,z+.096,.344,.042,.344)
+    part(log,0x84a3a2,x,.697,z+.096,.287,.014,.287)
     roof(x,1.83,z,2.79,1.86,false,false)
   }
   function villager(x,z,tone){
@@ -381,7 +603,7 @@ window.makeCountyLand = function (T, scene, mark) {
         const a=x+side*3.68,b=z+dir*range(3.45,3.94)
         const inn=name==='桥头村' && dir<0 && side===1
         house(inn?'桥头货栈':name+'民宅',a,b,range(3.14,3.47),range(2.81,3.23),
-          {turn:side===dir,smoke:dir<0&&!inn,rich:inn,floors:inn?2:1,kind:inn?'shop':'house'})
+          {turn:side===dir,smoke:dir<0&&!inn,rich:inn,floors:inn?2:1,kind:inn?'shop':'house',front:-dir})
         const outer=x+side*8.01
         if(name==='榆泉村' && dir===1 && side===1) {
           well(outer,b)
@@ -390,7 +612,7 @@ window.makeCountyLand = function (T, scene, mark) {
         } else if(name==='柳湾村' && dir<0 && side<0) {
           field(outer,b,3.35,2.98)
         } else {
-          house(name+'院落',outer,z+dir*range(3.35,3.97),3.11,2.88,{turn:rand()<.56})
+          house(name+'院落',outer,z+dir*range(3.35,3.97),3.11,2.88,{turn:rand()<.56,front:-dir})
         }
         tree(x+side*5.9,b+dir*1.47,range(.7,1.13))
         const cx=x+side*8.11,cz=z+dir*5.9
@@ -425,15 +647,39 @@ window.makeCountyLand = function (T, scene, mark) {
   const millZ=14, axleX=riverX(millZ)+1.87
   house('祁连水磨',axleX+2.62,millZ,3.78,3.74,{turn:true,kind:'mill',rich:true,smoke:true})
   wheel.position.set(axleX,1.21,millZ)
-  box(beam,axleX+.58,1.21,millZ,2.58,.163,.16)
-  for(const side of sides)rod(wood,[axleX-.6,0,millZ+side*.59],[axleX-.6,1.24,millZ],.127)
+  box(beam,axleX+.53,1.21,millZ,2.67,.163,.16)
+  // 水车以石脚承托人字木架。内外箍同桨板共用轮轴，转动时避开固定木枕。
+  for(const side of sides){
+    const pivot=axleX+side*.568
+    for(const k of sides){
+      const a=millZ+k*.788
+      box(stone,pivot,.084,a,.287,.243,.421)
+      box(wood,pivot,.224,a,.239,.073,.285)
+      rod(wood,[pivot,.223,a],[pivot,1.228,millZ],.153)
+    }
+    box(beam,pivot,.647,millZ,.118,.101,1.048)
+    box(oak,pivot,1.18,millZ,.152,.202,.434)
+    part(log,oak,side*.298,0,0,.446,.153,.446,0,0,Math.PI/2,wheel)
+    part(log,beam,side*.382,0,0,.291,.065,.291,0,0,Math.PI/2,wheel)
+  }
+  part(log,oak,axleX-.742,1.21,millZ,.309,.162,.309,0,0,Math.PI/2)
+  for(let i=0;i<12;i++){
+    const z=millZ-1.773+i*.319
+    box(i%2?0xa58d74:0xc2aa8c,axleX+.645,.115,z,.198,.245,.307)
+    if(i<2||i>9)box(wood,axleX+.529,.307,z,.37,.085,.294)
+  }
   for(let j=0;j<20;j++){
     const angle=j*tau/20, c=cos(angle), s=sin(angle)
     for(const side of sides){
       box(beam,side*.31,1.036*c,1.036*s,.083,.093,.356,0,angle,0,wheel)
-      if(!(j%2))box(wood,side*.31,.521*c,.521*s,.082,1.06,.071,0,angle,0,wheel)
+      box(oak,side*.31,.846*c,.846*s,.074,.061,.283,0,angle,0,wheel)
+      if(!(j%2)){
+        box(wood,side*.31,.521*c,.521*s,.082,1.06,.071,0,angle,0,wheel)
+        box(straw,side*.31,.957*c,.957*s,.106,.085,.096,0,angle,0,wheel)
+      }
     }
     box(j%2?oak:wood,0,1.08*c,1.08*s,.76,.249,.063,0,angle+.3,0,wheel)
+    box(0xbe8857,0,1.177*c,1.177*s,.786,.044,.086,0,angle+.3,0,wheel)
   }
   tree(axleX+5.49,12.67,1.02)
   tree(axleX+5.17,16.11,.95)
@@ -537,6 +783,7 @@ window.makeCountyLand = function (T, scene, mark) {
     }
   }
   // 每种静态几何只提交一次，水轮随父节点转动。
+  paintPanels()
   const solid=new T.MeshLambertMaterial()
   const shadow=new T.MeshBasicMaterial({transparent:true,opacity:.166,depthWrite:false})
   for(const [parent,shapes] of batches){
@@ -553,6 +800,7 @@ window.makeCountyLand = function (T, scene, mark) {
   const faces=new T.BufferGeometry()
   faces.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   faces.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  faces.setAttribute('course',new T.Float32BufferAttribute(course,2))
   faces.computeVertexNormals()
   const painted=new T.Mesh(faces,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   painted.receiveShadow=true

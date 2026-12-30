@@ -1,4 +1,65 @@
 'use strict';
+// 共用一幅可缩小过滤的纹样。红通道是灰瓦的明暗，绿通道是夯土晕染。
+// course 由屋面的局部参数生成，随翘檐弯曲，转动或平移镜头时不滑移。
+function countySurfaces(T,renderer) {
+  const size=512, image=new Uint8Array(size*size*4);
+  const fract=x=>x-Math.floor(x),sat=x=>Math.max(0,Math.min(1,x));
+  const smooth=x=>sat(x)**2*(3-2*sat(x));
+  const random=(x,y)=>fract(Math.sin(x*73.716+y*18.13)*43758.537);
+  const grid=Float32Array.from({length:65536},(_,i)=>random(i%256,Math.floor(i/256)));
+  function noise(x,y,n) {
+    const a=Math.floor(x),b=Math.floor(y),u=smooth(x-a),v=smooth(y-b);
+    const sample=(i,j)=>grid[(i&(n-1))+256*(j&(n-1))];
+    return (sample(a,b)*(1-u)+sample(a+1,b)*u)*(1-v)+(sample(a,b+1)*(1-u)+sample(a+1,b+1)*u)*v;
+  }
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+    const x=i/64,y=j/64, at=(j*size+i)*4;
+    const fine=noise(x*16,y*16,128)-.5, grain=noise(x*3*8,y*4,256)-.5;
+    const spread=noise(x,y,8)*.58+noise(x*2,y*2,16)*.24+noise(x*8,y*8,64)*.13+fine*.05;
+    const u=fract(x+grain*.019+fine*.015);
+    const v=fract(y+.048*Math.sin(6.283*u)+.032*fine);
+    const band=(offset,width)=>smooth(1-Math.abs(u-offset)/width);
+    // 筒瓦的左缘留一线浅釉，背面压墨，板瓦之间有搭接和排水凹槽。
+    const groove=.39*band(.119,.132)-.43*band(.244,.106)-.23*band(.97,.069);
+    const joint=(.34*smooth(1-v/.145)-.37*smooth((v-.902)/.098))*(.35+.65*smooth((u-.2)*16));
+    const tint=grid[Math.floor(x)+Math.floor(y)*256]-.5;
+    const tile=1+groove+joint+.25*tint+.18*grain+.09*fine+.25*(spread-.48);
+    const course=fract(y*3+.16*spread+.031*fine);
+    const clay=1.08+.40*(spread-.48)+fine*.085-.16*(1-smooth((spread-.25)*26))
+      -.088*smooth(1-course*17)*smooth((spread-.28)*8);
+    image[at]=Math.min(255,tile*142);image[at+1]=clay*150;
+    image[at+2]=255*sat(spread);image[at+3]=255;
+  }
+  const paint=new T.DataTexture(image,size,size);
+  paint.wrapS=paint.wrapT=T.RepeatWrapping;
+  paint.minFilter=T.LinearMipMapLinearFilter;paint.magFilter=T.LinearFilter;
+  paint.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+  paint.generateMipmaps=true;paint.needsUpdate=true;
+  function shade(o){
+    if(!o.geometry?.hasAttribute('course')||!o.material.isMeshLambertMaterial||o.material.userData.glazed)return;
+    const mat=o.material;
+    mat.userData.glazed=true;
+    mat.customProgramCacheKey=()=>'hexi-course-1';
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.hexiPaint={value:paint};
+      shader.vertexShader='attribute vec2 course; varying vec2 tileUV;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n tileUV=course;');
+      shader.fragmentShader='uniform sampler2D hexiPaint; varying vec2 tileUV;\n'+
+        shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          if(tileUV.y>0.) {
+            vec3 brush=texture2D(hexiPaint,tileUV*.125).rgb;
+            diffuseColor.rgb *= brush.r*1.80*(.84+.49*smoothstep(1.,7.,tileUV.y));
+            diffuseColor.rgb += vec3(.029,.023,.016)*smoothstep(.51,.76,brush.b);
+          } else if(tileUV.y<0.) {
+            vec3 dust=texture2D(hexiPaint,tileUV*.125).rgb;
+            diffuseColor.rgb *= dust.g*1.7;
+            diffuseColor.gb *= .85+.15*smoothstep(.25,.46,dust.b);
+          }`);
+    };
+  }
+  return shade;
+}
 
 // 在一套世界坐标中装配城、郊、行旅。底图登记不依赖浏览器的立体渲染能力。
 function countyGraphics(canvas,terrain,cam) {
@@ -11,6 +72,8 @@ function countyGraphics(canvas,terrain,cam) {
     canvas.getContext('webgl',{alpha:false,antialias:false});
   if(!context)return countyIllustration(canvas,terrain,cam);
   const renderer=new T.WebGLRenderer({canvas,context});
+  const shade=countySurfaces(T,renderer);
+  town.traverse(shade);land.traverse(shade);
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,800);
   const sun=new T.DirectionalLight(0xfff0db,2.24);
   sun.position.set(62,96,54);
@@ -74,7 +137,7 @@ function countyGraphics(canvas,terrain,cam) {
   const previewInk=new T.MeshLambertMaterial({transparent:true,opacity:.54,depthWrite:false,color:0x539990,side:T.DoubleSide});
   let lastPreview='';
   function sync(items) {
-    built.sync(items);
+    built.sync(items);works.traverse(shade);
     renderer.shadowMap.needsUpdate=true;
   }
   function ghostAt(plan) {
@@ -113,7 +176,7 @@ function countyGraphics(canvas,terrain,cam) {
       void main(){
         vec2 p=loc/stepPx;
         float grain=h(floor(p)),f=wash(p*.24),g=wash(p*.046);
-        vec2 uv=loc+stepPx*(vec2(f,grain)-.5)*1.05;
+        vec2 uv=loc+stepPx*(vec2(f,grain)-.5)*.85;
         vec2 a=vec2(stepPx.x,0.),b=vec2(0.,stepPx.y);
         vec3 c=paint(uv),l=paint(uv-a),r=paint(uv+a),u=paint(uv+b),d=paint(uv-b);
         float edge=length(l-r)+length(u-d);

@@ -31,6 +31,7 @@
 </div>
 <section id="work">
 <div id="caption">
+<button id="tour" title="近看门楼、官署、街坊与村舍">建筑近赏</button>
 <div id="hint"><span>拖动平移　右键转向　滚轮缩放</span></div>
 <button id="plot" title="移至一片适合建设的空地">前往空地<i data-icon="go"></i></button>
 <button id="turn" hidden title="旋转营造方向（R）" data-icon="turn"></button>
@@ -38,6 +39,12 @@
 </div>
 <div id="palette" class="ink" role="toolbar" aria-label="营造工具"></div>
 </section>
+<div id="gallery" class="ink" role="group" aria-label="建筑近赏" hidden>
+<button id="prevView" title="上一处" data-icon="go"></button>
+<div aria-live="polite"><small></small><strong></strong></div>
+<button id="nextView" title="下一处" data-icon="go"></button>
+<button id="endTour" title="退出近赏（Esc）" data-icon="close"></button>
+</div>
 <div id="info" class="paper" hidden><button class="cross" title="关闭" data-icon="close"></button><small></small><h2></h2><p></p><button id="inspectAction" class="action"></button></div>
 <div id="toast" class="ink" role="status" hidden></div>
 </div>
