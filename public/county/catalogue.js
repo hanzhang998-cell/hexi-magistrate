@@ -53,6 +53,11 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrai
         const p=check(model.plan(tool,x,z,rot));
         if(!p.ok)continue;
         let score=r;
+        if(s?.tenure){
+          const q=ReignCivic.quote(s,[p],'fair');
+          if(!q.ok)continue;
+          score+=q.cost*12;
+        }
         if(s?.frontier){
           // 优先保留防线，住宅优先选林荫，农田优先靠水。
           const F=ReignFrontier;

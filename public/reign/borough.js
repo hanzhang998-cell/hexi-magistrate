@@ -73,7 +73,9 @@
       const l=lot(s,x,z);
       if(!l||s.money<price(l))return false;
       const cost=price(l),a=s.privateWorks;
-      s.money-=cost;a.cash+=cost;a.sales+=cost;
+      if(s.tenure){
+        if(!ReignTenure.buy(s,l,cost,log))return false;
+      }else{s.money-=cost;a.cash+=cost;a.sales+=cost}
       a.lots.splice(a.lots.indexOf(l),1);
       reconcile(s,model,ground,log);
       log('收购 · '+l.owner+'的'+CountyBuild.tools[l.tool].name+'转为官产，支银 '+cost+' 两，原址保留。');

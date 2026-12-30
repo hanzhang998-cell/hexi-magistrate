@@ -104,6 +104,7 @@
           reserved=true;continue;
         }
         if(a.zones.some(r=>locked(p,r))){protectedLand=true;continue}
+        if(s.tenure&&!ReignTenure.allowPrivate(s,p)){protectedLand=true;continue}
         const home=tool==='house',jobs=map.jobs[road.i],goods=map.goods[road.i];
         if(home&&jobs<0){isolated=true;continue}
         const {land,flow,rivals}=map.nearby(x,z);
@@ -141,6 +142,7 @@
     const {tool,x,z,w,d,rotation,owner,cost,land,why}=p;
     const lot={tool,x,z,w,d,rotation,owner,cost,land,why,turn:s.turn,year:s.year,day:s.day};
     a.lots.push(lot);
+    if(s.tenure)ReignTenure.registerPrivate(s,lot);
     a.cash-=cost;a.spent+=cost;
     a.last=owner+'自筹 '+cost+' 两，建成'+CountyBuild.tools[tool].name+'（'+x+'，'+z+'）';
     log('民间营造 · '+a.last+'。');

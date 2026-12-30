@@ -1,0 +1,38 @@
+/* 书案左右并列，名册只在栏内滚动，避免翻阅时挤出报名按钮。 */
+.edu-desk .bh-section h3 small{font:14px/1.5 system-ui,sans-serif;letter-spacing:normal;color:#755939}
+.edu-desk .bh-section h3{margin-bottom:5px}
+.edu-desk .bh-line,.edu-desk .bh-find{margin-top:6px}
+.edu-desk .bh-btn{padding:5px 10px;font-size:14px}
+.edu-desk .bh-note,.edu-desk .bh-warn{margin:5px 0;line-height:1.55}
+.edu-desk .bh-find input,.edu-schools select{padding:6px 9px}
+.edu-pupils{height:clamp(126px,22vh,231px);margin-top:6px;border-block:1px solid var(--line)}
+.edu-pupils .bh-option{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:6px 11px}
+.edu-pupils em{grid-area:1/2/3/3;font:14px/1.4 var(--kai);color:#775332}
+.edu-pupils .bh-option strong{font-size:15px}
+.edu-desk .edu-schools select{flex:1}
+.edu-schools>.bh-btn{flex:0 0 auto}
+.edu-desk .edu-schools .bh-btn{flex:none}
+.edu-identity,.edu-book,.edu-progress,.edu-result{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:14px/1.55 system-ui,sans-serif}
+.edu-identity b{font:700 16px/1.4 var(--kai);color:#554326}
+.edu-identity span{margin-right:auto}
+.edu-progress{padding-block:9px}
+.edu-progress progress{flex:1;min-width:50px;height:11px;accent-color:var(--green)}
+.edu-book{justify-content:space-between;padding:6px 8px;gap:4px;background:var(--soft);font-size:13px}
+.edu-book b{color:var(--green)}
+.edu-cost{display:grid;grid-template-columns:repeat(4,1fr);padding:9px 0;background:#ba873219;border-block:1px solid var(--line)}
+.edu-cost>div{text-align:center;color:#6c5235;font:13px/1.5 system-ui,sans-serif}
+.edu-cost>div+div{border-left:1px solid var(--line)}
+.edu-cost b{display:block;color:var(--green);font:700 17px/1.5 var(--kai)}
+.edu-cost>div:last-child b{color:#963b29}
+.edu-result{margin:14px 0;padding:21px;color:#684625;background:var(--soft);border:1px solid var(--line)}
+.edu-result strong{display:block;border:2px double #a13422;border-radius:3px;color:#a13422;font:700 24px/1.7 var(--kai);padding:0 .4em;transform:rotate(-3deg);margin-right:9px}
+.edu-history{margin-top:9px;padding:5px 0;border-block-start:1px solid var(--line)}
+.edu-history summary{cursor:pointer;color:var(--green);font:700 15px/1.55 var(--kai)}
+.edu-history .bh-list{max-height:154px;color:#62472d}
+.edu-history .bh-list p{font:14px/1.6 system-ui,sans-serif;margin:5px 0}
+@media(max-height:760px){
+  .edu-pupils{height:133px}
+  .edu-cost{padding-block:4px}
+  .edu-history{margin-top:5px}
+  .edu-desk .bh-section{margin-top:7px}
+}

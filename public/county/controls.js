@@ -68,7 +68,7 @@ function countyControls(canvas,cam,ui){
       hover=pos;
       if(document.elementFromPoint(pos.x,pos.y)===canvas)ui.build(preview());
     }
-    if(!moved&&mode==='inspect')ui.inspect(ui.pick?.(pos.x,pos.y)??cell(pos));
+    if(!moved&&mode==='inspect')ui.inspect(ui.pick?.(pos.x,pos.y)??cell(pos),e.altKey);
     const exit=mode==='orbit'&&!moved;
     clear();
     if(exit)ui.select('');

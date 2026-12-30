@@ -118,8 +118,9 @@ function openCounty(){
     if(reign||!work.history(redo))return;
     controls.reset();sync();notify(work.warning()||(redo?'已重做':'已撤销'));
   }
-  function inspect({x,z}){
+  function inspect({x,z},lookup=false){
     if(returnView)return;
+    if(lookup&&reign?.lookup(x,z))return;
     const item=model.at(x,z),place=terrain.at(x,z);
     if(reign?.inspect(item?null:place,item))return;
     const free=model.plan('road',x,z).ok;
@@ -169,7 +170,7 @@ function openCounty(){
     }catch{notify('浏览器未允许全屏')}
   };
   function modal(title,contents,wide=false){
-    folio.classList.remove('dossier','catalogue','survey','borough');
+    folio.classList.remove('dossier','catalogue','survey','borough','civic','cv-confirm');
     controls.reset();hideInfo();$('#toast').hidden=true;
     folio.classList.toggle('wide',wide);
     $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
@@ -249,14 +250,19 @@ function openCounty(){
   function hint(plans){
     const type=tools[ui.tool];
     let text=touch?'双指旋转、缩放或平移':'拖动平移　右键转向　滚轮缩放';
-    const invalid=plans.length&&!plans.some(p=>p.ok);
+    let invalid=plans.length&&!plans.some(p=>p.ok);
     if(type){
       if(invalid)text=plans[0].reason;
       else if(plans.length>1)text=(reign?'松开核价':'松开落成')+' · '+plans.filter(p=>p.ok).length+' 处可用';
       else text=type.name+'　'+(type.w>1?(ui.rotation%2?type.d+' × '+type.w:type.w+' × '+type.d)+' 格 · '+ui.rotation*90+'°':
         ui.tool==='bridge'?'跨水拖动连建':ui.tool==='erase'?'拖动拆除自建地物':'点选或拖动连建');
     }
-    if(reign&&type&&!invalid)text+=' · '+Reign.costs[ui.tool]*Math.max(1,plans.filter(p=>p.ok).length)+' 两';
+    if(reign&&type&&!invalid){
+      const q=plans.length&&reign.state?.tenure?reign.estimate(plans):null;
+      if(q?.land&&!q.land.ok){text=q.land.reason;invalid=true}
+      else text+=' · '+(q?.money??Reign.costs[ui.tool]*Math.max(1,plans.filter(p=>p.ok).length))+' 两'+
+        (q?.land?.cost?'（含'+(q.land.relocate?'安置':'征地')+q.land.cost+' 两）':'');
+    }
     if(terrain.frontier&&plans.length===1&&!invalid){
       const effect=ReignFrontier.note(terrain.parts,plans[0],terrain.frontier.fields);
       if(effect)text+=' · '+effect;

@@ -1,6 +1,6 @@
 'use strict';
 // 户籍、房契和民间营造共用一册。界面只送政令，金额、户号与施工规则均由引擎复核。
-function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuild,plan,pause,fields}){
+function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuild,plan,pause,fields,civic}){
   const B=ReignBorough,H=ReignHomes,P=ReignPrivate;
   const $=q=>folio.querySelector(q);
   const tabs={homes:'宅院',people:'居民',migration:'迁徙',works:'民间营造'};
@@ -58,7 +58,7 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     const card='<div class="bh-card">'+picture('house',h.level,h.ids.length,h.private)+'<div>'+
       row('入住',h.ids.length+' / '+h.capacity+' 户')+row('每户月租',h.rent.toFixed(2)+' 两')+
       row('上月实收',h.paid.toFixed(2)+' 两')+row('业主',h.owner)+'</div></div>';
-    const commands=visit(h)+(h.private?button('buy:'+addr,'议价收购'):button('erase:'+addr,'议拆', '',!!project));
+    const commands=visit(h)+(s.tenure?button('deed:'+addr,'地契'):'')+(h.private?button('buy:'+addr,'议价收购'):button('erase:'+addr,'议拆', '',!!project));
     const status=h.road?'临路':'离街';
     const info=caption([status,h.shade?'林荫增容 2 户':'',h.services?'周边有 '+h.services+' 种便民设施':'',
       h.jobs.length?'附近可做工　'+h.jobs.join('、'):'附近工作机会少'].filter(Boolean).join('　·　'));
@@ -92,8 +92,12 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     const links=line((p.address.includes(',')?button('home:'+p.address.replace(',',':'),'看此宅'):'')+
       (p.address!=='old'?button('return:'+p.id,'迁回老坊','',l.old>=l.base):'')+button('build','另建民居'));
     const moves=p.history.slice().reverse().map(m=>'<p>'+day(m)+'　'+address(m.from)+' → '+address(m.to)+'　'+m.reason+'</p>').join('');
+    const work=s.tenure&&ReignEmployment.job(s,p),child=s.tenure&&ReignEducation.child(s,p);
+    const school=child?.school&&s.education.schools.find(h=>h.key===child.school);
+    const detail=s.tenure?line(button('employment:'+p.id,'就业 · '+(work?.name||'散工'))+
+      button('education:'+p.id,'教育 · '+(school?.name||child?.qualification||'未入学'))):'';
     const right=section(p.name+'　'+p.job,row('现居',address(p.address))+row('月入 / 现银',p.income.toFixed(2)+' / '+p.money.toFixed(2)+' 两')+
-      row('缘由',p.reason)+links,stamp('第 '+p.id+' 户'))+
+      row('缘由',p.reason)+detail+links,stamp('第 '+p.id+' 户'))+
       section('指名迁居',dest?line('<select id="bhDest" aria-label="迁居目的地">'+dest+'</select>'+action('relocate','迁入',!can))+
       caption('候选宅院按每户月租列示。口粮与赋税后难以承担的租约不可选。'):caption('暂无其他空余宅院。'))+
       section('迁居经历',list(moves||caption('原住老坊，尚无迁居记录。'),'bh-trace'));
@@ -241,7 +245,7 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
   function deed(v){
     const s=game().s,l=B.lot(s,v.x,v.z);
     if(!l)return panel();
-    modal('民间房契',row('业主',l.owner)+row('坐落',loc(l))+row('成契',day(l))+
+    modal('民间房契',row(l.holder?'合资方':'业主',l.owner)+(l.holder?row('持契人',l.holder+' · 第 '+l.holderId+' 户'):'')+row('坐落',loc(l))+row('成契',day(l))+
       row('地价 / 工料',l.land+' / '+(l.cost-l.land)+' 两')+caption(l.why)+
       caption('收购将支付原价的 120%，房屋留在原址。')+
       line(button('back','回册')+visit(l)+(l.tool==='house'?button('home:'+pair(l),'查住户'):'')+action('buy:'+pair(l),'收购 · '+B.price(l)+' 两',s.money<B.price(l)))+
@@ -276,6 +280,8 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     if(verb==='register')return issue(cmd);
     if(!s.living)return;
     if(verb==='tab')tab=u;
+    else if(verb==='deed')return civic('land',{x,z});
+    else if(verb==='employment'||verb==='education')return civic(verb,x);
     else if(verb==='home'){selected=key(h);tab='homes'}
     else if(verb==='person'){
       if(tab!=='people')query=filter='';
@@ -291,7 +297,9 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     else if(verb==='lot')return deed({x,z});
     else if(verb==='buy'){
       const l=B.lot(s,x,z);
+      const split=s.tenure&&l&&ReignTenure.split(s,l,B.price(l));
       if(l)return confirm('议定收购',caption(loc(l)+'　'+privateTitle(l))+
+        (split?caption('持契人 '+split.owner+' 领 '+split.amount+' 两，合资方收 '+split.company+' 两。外迁户由县衙代管。'):'')+
         caption('原价 '+l.cost+' 两，按原价的 120% 向上取整，付 '+B.price(l)+' 两，余银 '+(s.money-B.price(l))+' 两。保留原址和住户，产权归县衙。'),cmd,'盖印收购');
     }else if(verb==='upgrade'){
       const q=B.upgrade(s,h);
@@ -338,5 +346,5 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     if(p)box({...p,w:3,d:3},'#923822','改建 · 余 '+(p.finish-s.turn+1)+' 日');
     if(pins&&current===s&&pins.turn===s.turn)box(pins,'#244d43',pins.w===7?'保留地':'民间拟址');
   }
-  return {open,inspect,draw};
+  return {open,inspect,draw,person(id){open();person=id;tab='people';filter=query='';panel()}};
 }

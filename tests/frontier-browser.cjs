@@ -117,11 +117,16 @@ const executablePath=process.env.CHROMIUM_PATH||(fs.existsSync('/usr/bin/chromiu
       Object.assign(v.view,{x,z,size,a,p});
       return [v.screen(-9,-9),v.screen(-7,-9)];
     });
-    await p.mouse.move(...a);await p.mouse.down();await p.mouse.move(...b);await p.mouse.up();await action('approve');
-    assert.equal(await silver(),'516');
+    await p.mouse.move(...a);await p.mouse.down();await p.mouse.move(...b);await p.mouse.up();
+    // 河湾 1731 号的三格路均在安玉义名下。工料 12 两，另付田户每格 4 两。
+    assert.match(await p.innerText('.cv-assess'),/12 \/ 12 两/);
+    assert.match(await p.innerText('.cv-assess'),/安玉义.*民田 3 格/);
+    assert.equal(await silver(),'528');
+    await action('approve');
+    assert.equal(await silver(),'504');
     await click('#browse');await click('[data-group=民生]');await click('[data-design=well]');await click('#cbAuto');
-    await click('#takePlot');await action('approve');assert.equal(await silver(),'492');
-    await click('#bounds');await click('#cbExtend');await click('#cbSeal');await close();assert.equal(await silver(),'382');
+    await click('#takePlot');await action('approve');assert.equal(await silver(),'480');
+    await click('#bounds');await click('#cbExtend');await click('#cbSeal');await close();assert.equal(await silver(),'370');
     await mode();await order();await nextUntil('夯土城');
     await move('gate');await shot('夯土城门',true);
     await mode();await order();await nextUntil('包砖城');

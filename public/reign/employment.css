@@ -1,0 +1,16 @@
+.job-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px;padding:9px 13px;color:#fff1cc;background:#355448}
+.job-summary span{font:14px/1.4 system-ui,sans-serif}
+.job-list{position:relative;max-height:min(27vh,245px);margin-top:5px}
+.job-list .bh-option{padding-block:7px}
+.job-desk .bh-line select{flex:1 1 42%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.job-desk select{border:1px solid #b3915c;font:14px/1.5 system-ui,sans-serif;color:#304a40;background:#fff7e3;padding:7px}
+.job-worker{display:flex;gap:10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:3px 0}
+.job-worker span{font:14px/1.5 system-ui,sans-serif}
+.job-roster{max-height:min(24vh,220px)}
+@media(max-height:800px),(max-width:1000px){
+ .job-desk .bh-btn{padding:5px 8px}
+ .job-summary{padding:6px 9px;margin-top:5px}
+ .job-list{max-height:22vh}
+ .job-desk .bh-row{padding:3px 4px}
+ .job-desk .bh-note{margin:4px 0}
+}

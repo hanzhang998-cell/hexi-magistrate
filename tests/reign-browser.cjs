@@ -46,7 +46,7 @@ async function run(browser){
   await p.mouse.click(683,384);await p.click('#inspectAction');
   assert(await p.locator('#palette').isVisible());
   assert.equal(await p.getAttribute('[data-tool="house"]','aria-pressed'),'true');
-  async function place(tool,x,z,n=1){
+  async function place(tool,x,z,n=1,refusal=''){
     await p.click('[data-tool="'+tool+'"]');
     const [a,b]=await p.evaluate(([x,z,n])=>{
       const view=countyView(),[,cx,cz,size,angle,pitch]=sights.plain;
@@ -54,10 +54,21 @@ async function run(browser){
       return [view.screen(x,z),view.screen(x+n-1,z)];
     },[x,z,n]);
     await p.mouse.move(...a);await p.mouse.down();await p.mouse.move(...b);await p.mouse.up();
+    if(refusal){
+      assert((await p.innerText('#folio')).includes(refusal));
+      assert.equal(await p.locator('#folio [data-reign=approve]').count(),0);
+      await click('close','#folio');
+      return;
+    }
     await click('approve');
   }
   await place('house',-40,10);await place('house',-36,10);
-  for(let i=0;i<3;i++)await place('farm',-46+i*6,16);
+  await place('farm',-46,16);await place('farm',-40,16);
+  // 旧路线的第三块田跨入军田。县令通过改线保留原有三田、两宅和十二段路墙。
+  const treasury=await stats();
+  await place('farm',-34,16,1,'征用军田须知州职权');
+  assert.deepEqual(await stats(),treasury);
+  await place('farm',-46,10);
   await place('wall',-41,14,6);await place('road',-41,12,6);
   await click('done');await shot('西郊新坊');
   const before=await stats();

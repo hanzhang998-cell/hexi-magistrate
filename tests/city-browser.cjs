@@ -1,5 +1,5 @@
 'use strict';
-// 可用 REIGN_URL / COUNTY_URL 覆盖地址，附加 --webgl 测立体渲染，CITY_SHOTS 保存实机截屏。
+// 可用 REIGN_URL / COUNTY_URL 覆盖地址，附加 --pc 只测桌面任职，--webgl 测立体渲染，CITY_SHOTS 保存实机截屏。
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const {chromium}=require('playwright');
@@ -120,6 +120,11 @@ async function county(b){
 }
 (async()=>{
   const b=await chromium.launch({executablePath,args:gl?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:['--disable-webgl']});
-  try{await reign(b);await county(b);assert.deepEqual(errors,[]);console.log((gl?'WebGL':'平面')+'城建端到端通过，无页面与控制台错误')}
+  try{
+    await reign(b);
+    if(!process.argv.includes('--pc'))await county(b);
+    assert.deepEqual(errors,[]);
+    console.log((gl?'WebGL':'平面')+'城建端到端通过，无页面与控制台错误');
+  }
   finally{await b.close()}
 })().catch(e=>{console.error(e,errors);process.exitCode=1});

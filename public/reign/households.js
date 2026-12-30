@@ -255,7 +255,8 @@
     const costs=expense(s);
     for(const p of l.people){
       const h=homes.get(p.address);
-      const wages=p.wage+(h?.jobs.includes(p.job)?14:0)-(s.order<40?30:0);
+      const wages=s.employment?ReignEmployment.wage(s,p)-ReignEducation.deduction(s,p):
+        p.wage+(h?.jobs.includes(p.job)?14:0)-(s.order<40?30:0);
       p.income=wages/100;
       let cash=Math.max(0,fen(p.money)+wages-costs);
       if(h){
@@ -318,5 +319,5 @@
     }
     return q.title;
   }
-  root.ReignHomes={init,sync,month,act,reason,capacity,affords};
+  root.ReignHomes={init,sync,month,act,reason,capacity,affords,expense};
 })(globalThis);

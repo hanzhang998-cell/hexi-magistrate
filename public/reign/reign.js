@@ -74,15 +74,23 @@
           const reason=key==='economy'?(s.homes>homes?'民生安定，迁入本县':
             homes>ReignEconomy.capacity(s)?'居所不足，迁往外县':'生计艰难，离开本县'):'衙署安置来户';
           ReignBorough.reconcile(s,model,ground,log,reason);
+          if(s.tenure&&s.day%30!==0)ReignCivic.sync(s,model,ground);
         }
         // 先处理迁入和衙署安置，再收取租金。年考读取结算后的收支和人口。
         if(s.living&&key==='office'){
+          if(s.tenure&&s.day%30===0){
+            const civic=balance();
+            ReignCivic.month(s,model,ground,log);
+            settle(civic,'学费减免与助学');
+          }
           const start=balance();
           renovated=ReignBorough.daily(s,model,ground,log,census);
           settle(start,'官宅收租');
+          if(s.tenure&&(renovated||s.day%30===0))ReignCivic.sync(s,model,ground);
         }
       }
       const finished=frontier&&ReignFrontier.daily(s,log);
+      if(s.tenure&&finished)ReignCivic.sync(s,model,ground);
       ReignEconomy.irrigate(s);
       ticks++;
       if(s.review)return true;
@@ -115,18 +123,33 @@
         if(target.ok&&!ReignCity.reason(s,model,target))good.push(target);
       }
       if(!good.length||ReignCity.limits(s,tool,good.length).length)return null;
-      return {tool,items:good.map(({x,z,rotation})=>({tool,x,z,rotation})),money:costs[tool]*good.length};
+      const items=good.map(({x,z,rotation})=>({tool,x,z,rotation})),works=costs[tool]*good.length;
+      if(!s.tenure)return {tool,items,money:works};
+      const method=plans[0].method??'fair';
+      if(!Object.hasOwn(ReignTenure.methods,method)||typeof method!=='string')return null;
+      if(method!=='fair')items[0].method=method;
+      const land=ReignCivic.quote(s,good,method);
+      return {tool,items,money:works+land.cost,works,land};
     }
     function construct(plans){
       const q=quote(plans);
       if(!q||q.money>s.money||q.items.length!==plans.length)return false;
       const before=model.items();
+      if(q.land){
+        // 批量铺路可能有重叠，先预演全批，成功后才能向各受偿户发款。
+        if(!q.land.ok)return false;
+        if(q.items.length>1){
+          const test=CountyBuild.create(ground);
+          if(!test.restore(before)||!q.items.every(p=>test.apply(test.plan(p.tool,p.x,p.z,p.rotation))))return false;
+        }
+        if(!ReignCivic.pay(s,q.items,q.land,log))return false;
+      }
       for(const {tool,x,z,rotation} of q.items){
         if(!model.apply(model.plan(tool,x,z,rotation))){model.restore(before);return false}
       }
       census();
       ReignEconomy.reconcile(s);
-      s.money-=q.money;
+      s.money-=q.works??q.money;
       log('营造 · '+CountyBuild.tools[q.tool].name+' × '+plans.length+'，用银 '+q.money+' 两。');
       return true;
     }
@@ -134,7 +157,9 @@
       if(s.ending||s.review&&subject!=='career')return false;
       const b=balance(),rank=s.rank,review=!!s.review;
       let label;
-      if(subject==='living'){
+      if(['civic','employment','education','land'].includes(subject)){
+        if(!(label=ReignCivic.action(s,model,ground,subject,id,log)))return false;
+      }else if(subject==='living'){
         if(!(label=ReignBorough.act(s,model,ground,id,log)))return false;
       }else if(subject==='build'){
         if(!construct(id))return false;
@@ -159,13 +184,15 @@
           s.living.people.length+s.families.length!==s.homes)){
         ReignBorough.reconcile(s,model,ground,log,subject==='case'?'县衙受理安置':undefined);
       }
+      if(s.tenure&&!s.review&&!s.ending&&subject!=='civic')ReignCivic.sync(s,model,ground);
       if(rank>s.rank&&s.rank===0){
         const c=s.petitions.find(c=>c.kind==='cut');
         if(c){s.petitions.splice(s.petitions.indexOf(c),1);s.reply=s.turn+12;log('卸州印，未结截水案移交新任知州。')}
       }
       ReignEconomy.irrigate(s);
       settle(b,label);
-      journal.push([ticks,subject,subject==='build'?id.map(({tool,x,z,rotation})=>({tool,x,z,rotation})):id]);
+      journal.push([ticks,subject,subject==='build'?id.map(({tool,x,z,rotation,method},i)=>
+        i===0&&s.tenure&&method&&method!=='fair'?{tool,x,z,rotation,method}:{tool,x,z,rotation}):id]);
       if(review&&!s.review&&!s.ending)nextYear();
       return true;
     }
@@ -180,6 +207,11 @@
   function inaugurate(...args){
     const game=start(...args);
     game.act('living','register');
+    return game;
+  }
+  function govern(...args){
+    const game=inaugurate(...args);
+    game.act('civic','open');
     return game;
   }
   function load(json,terrainAt){
@@ -198,5 +230,5 @@
     }
     move(x.ticks);return game;
   }
-  root.Reign={start,inaugurate,load,stories,origins,costs,date,modules};
+  root.Reign={start,inaugurate,govern,load,stories,origins,costs,date,modules};
 })(globalThis);
