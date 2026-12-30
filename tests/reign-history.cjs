@@ -2,7 +2,7 @@
 
 const assert=require('node:assert/strict');
 require('../public/county/build.js');
-for(const name of ['water','economy','career','affairs','reign','history'])require('../public/reign/'+name+'.js');
+for(const name of ['water','economy','career','affairs','city','reign','history'])require('../public/reign/'+name+'.js');
 const {Reign:R,ReignHistory:H}=globalThis;
 // 原生水面依靠外部地籍，读档漏传地籍就无法恢复第一年的河桥。
 const terrain=(x,z)=>x===36 && z===-34?'river':null;

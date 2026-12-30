@@ -6,10 +6,10 @@ function openCounty(){
   const terrain=countyTerrain(),cam=countyView();
   const primary=countyGraphics(canvas,terrain,cam);
   let graphics=primary,illustration;
-  const governing=document.body.hasAttribute('data-reign')||new URLSearchParams(location.search).has('play');
+  const governing=!!globalThis.Reign&&(document.body.hasAttribute('data-reign')||new URLSearchParams(location.search).has('play'));
   const work=governing?{model:CountyBuild.create(terrain.kind),back:[],forward:[],warning:()=>''}:countyWorks(terrain);
   const {model}=work;
-  let reign;
+  let reign,book;
   const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly);
   const ui={tool:'',rotation:0,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
     blocked:()=>folio.open};
@@ -27,6 +27,7 @@ function openCounty(){
   }
   function hideInfo(){info.hidden=true}
   function sync(){
+    book?.label();
     lastScene='';
     const items=model.items();
     graphics.sync(items);atlas.sync(items);
@@ -89,8 +90,9 @@ function openCounty(){
     canvas.classList.toggle('building',!!tool);
     $('#exit').hidden=!tool;
     $('#tour').hidden=!!tool;
-    $('#turn').hidden=!['house','shop','gate','farm','bridge','wall'].includes(tool);
-    $('#plot').firstChild.textContent=tool==='bridge'?'前往河滩':'前往空地';
+    book?.label();
+    $('#turn').hidden=!(tools[tool]?.w>1||['bridge','wall'].includes(tool));
+    $('#plot').firstChild.textContent=tool==='bridge'?'前往河滩':tool&&!names[tool]?'另寻空地':'前往空地';
     dirty();
   }
   function turn(){
@@ -114,13 +116,14 @@ function openCounty(){
   }
   function inspect({x,z}){
     if(returnView)return;
-    if(reign?.inspect(terrain.at(x,z)))return;
-    const item=model.at(x,z),place=terrain.at(x,z),free=model.plan('road',x,z).ok;
+    const item=model.at(x,z),place=terrain.at(x,z);
+    if(reign?.inspect(item?null:place))return;
+    const free=model.plan('road',x,z).ok;
     const water=model.plan('bridge',x,z).ok;
     const coord=(x<0?'西':'东')+Math.abs(x)+'　'+(z<0?'北':'南')+Math.abs(z);
     $('#info small').textContent=(item?'新建':place?'原有':'地块')+'　·　'+coord;
     $('#info h2').textContent=item?tools[item.tool].name:place?.label||(free?'可用空地':'县境之外');
-    $('#info p').textContent=item?'占地 '+item.w+' × '+item.d+(reign?' 格。拆除不返工料。':' 格。拆除后可撤销。'):
+    $('#info p').textContent=item?book.more(item)+' 占地 '+item.w+' × '+item.d+(reign?' 格。拆除不返工料。':' 格。拆除后可撤销。'):
       water?'可横跨水面拖动，连建木桥。':free?'在此选址营造，或在下方挑选其他工程。':
       place?'原有地物受保护。可移近察看街巷与山水。':'可在县城及周边郊野选址营造。';
     const action=$('#inspectAction');
@@ -142,7 +145,8 @@ function openCounty(){
   $('#turn').onclick=turn;
   $('#exit').onclick=()=>select('');
   $('#plot').onclick=()=>{
-    if(ui.tool==='bridge')fly(sights.ford);
+    if(ui.tool&&!names[ui.tool])book.lot(ui.tool,true);
+    else if(ui.tool==='bridge')fly(sights.ford);
     else{
       const choices=['plot','field','plain'];
       if(countyDistrict(cam.view)===sights[choices[plotNo%3]][0])plotNo++;
@@ -161,7 +165,7 @@ function openCounty(){
     }catch{notify('浏览器未允许全屏')}
   };
   function modal(title,contents,wide=false){
-    folio.classList.remove('dossier');
+    folio.classList.remove('dossier','catalogue');
     controls.reset();hideInfo();$('#toast').hidden=true;
     folio.classList.toggle('wide',wide);
     $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
@@ -190,7 +194,7 @@ function openCounty(){
     modal('游览与营造',
       '<p><b>游览</b>　拖动或 WASD 平移，滚轮缩放。右键左右拖动转向、上下拖动调俯角。Q / E 也能转向，点「北」归正。</p>'+
       '<p><b>寻路</b>　点地名或按 M 打开舆图。在营造栏点「建筑近赏」看门楼、店铺和村舍，用左右箭头切换，Esc 回到原位。</p>'+
-      '<p><b>营造</b>　点「前往空地」，选民居试建。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
+      '<p><b>营造</b>　点「营造总册」选建筑，自动寻址或自行选址。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
       '<p><b>触屏</b>　单指拖动，双指捏合、平移或旋转。营造时单指松开'+(governing?'核价，盖印后落成。':'即落成。')+'</p>'+
       (governing?'<p><b>任职</b>　点「书案」受理来报，选择「下一事」快进至关键日期。时间在批阅时暂停。营造需要动用库银，盖印后不能撤销。书册可存档、读档或另行赴任。</p>':'<p><b>图册</b>　右键单击或 Esc 退出营造。Ctrl + Z 撤销，Ctrl + Y 重做。工程自动保存到本机，可用书册按钮导出。</p>')+
       (primary.flat?'<p>设备未启用 WebGL，当前显示平面舆图。</p>':
@@ -244,7 +248,7 @@ function openCounty(){
     const invalid=plans.length&&!plans.some(p=>p.ok);
     if(type){
       if(invalid)text=plans[0].reason;
-      else if(plans.length>1)text='松开落成 · '+plans.filter(p=>p.ok).length+' 处可用';
+      else if(plans.length>1)text=(reign?'松开核价':'松开落成')+' · '+plans.filter(p=>p.ok).length+' 处可用';
       else text=type.name+'　'+(type.w>1?(ui.rotation%2?type.d+' × '+type.w:type.w+' × '+type.d)+' 格 · '+ui.rotation*90+'°':
         ui.tool==='bridge'?'跨水拖动连建':ui.tool==='erase'?'拖动拆除自建地物':'点选或拖动连建');
     }
@@ -263,6 +267,7 @@ function openCounty(){
       $('#district').textContent=countyDistrict(cam.view);
       $('#needle').style.transform='rotate('+cam.view.a+'rad)';
       atlas.draw(ui.tool,plans);
+      if(!returnView&&(!reign||document.body.classList.contains('constructing')))book.draw(plans);
       if(reign&&!ui.tool&&!returnView)reign.draw();
     }
     const plan=plans.length===1&&plans[0].ok?plans[0]:null;
@@ -282,6 +287,8 @@ function openCounty(){
     requestAnimationFrame(frame);
   }
   if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal});
+  book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify});
+  ui.check=book.check;
   select('');sync();frame(performance.now());
 }
 try{openCounty()}

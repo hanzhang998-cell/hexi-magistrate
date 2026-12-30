@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 require('../public/county/build.js');
-for(const name of ['water','economy','career','affairs','reign'])require('../public/reign/'+name+'.js');
+for(const name of ['water','economy','career','affairs','city','reign'])require('../public/reign/'+name+'.js');
 const dir=path.resolve(__dirname,'../docs/reign/示例存档');
 fs.mkdirSync(dir,{recursive:true});
 function write(game,name){

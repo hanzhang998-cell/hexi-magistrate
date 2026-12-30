@@ -15,7 +15,7 @@
     soldier:['行伍','私银 95 · 边防 +12',95,2,{defense:12}],
     exile:['贬谪','私银 130 · 治安 +10 · 朝廷任务 −8',130,4,{order:10,merit:-8}]
   };
-  const costs={road:4,canal:6,bridge:12,wall:8,gate:66,house:45,shop:68,farm:35,tree:2,erase:0};
+  const costs={road:4,canal:6,bridge:12,wall:8,gate:66,house:45,shop:68,farm:35,tree:2,erase:0,...ReignCity.costs};
   const date=(year,day)=>year+'年'+Math.ceil(day/30)+'月'+((day-1)%30+1)+'日';
   const modules={water:ReignWater,economy:ReignEconomy,office:ReignAffairs,career:ReignCareer};
   function start(scenario='town',origin='scholar',terrainAt=()=>null){
@@ -47,7 +47,7 @@
     }
     census();
     // 跨县限水须在首轮灌溉之前存在。
-    ReignAffairs.init(s);
+    ReignCity.init(s);ReignAffairs.init(s);
     for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
     log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
     function nextYear(){
@@ -87,11 +87,16 @@
       return {ran,paused};
     }
     function quote(plans){
-      if(!Array.isArray(plans)||!plans.length||plans.length>401)return null;
+      if(s.ending||s.review||!Array.isArray(plans)||!plans.length||plans.length>401)return null;
       const tool=plans[0]?.tool;
-      if(!Object.hasOwn(costs,tool))return null;
-      const good=plans.filter(p=>p.tool===tool&&model.plan(tool,p.x,p.z,p.rotation).ok);
-      if(!good.length)return null;
+      if(typeof tool!=='string'||!Object.hasOwn(costs,tool))return null;
+      const good=[];
+      for(const p of plans){
+        if(p?.tool!==tool)continue;
+        const target=model.plan(tool,p.x,p.z,p.rotation);
+        if(target.ok&&!ReignCity.reason(s,model,target))good.push(target);
+      }
+      if(!good.length||ReignCity.limits(s,tool,good.length).length)return null;
       return {tool,items:good.map(({x,z,rotation})=>({tool,x,z,rotation})),money:costs[tool]*good.length};
     }
     function construct(plans){
@@ -101,7 +106,9 @@
       for(const {tool,x,z,rotation} of q.items){
         if(!model.apply(model.plan(tool,x,z,rotation))){model.restore(before);return false}
       }
-      census();s.money-=q.money;
+      census();
+      ReignEconomy.reconcile(s);
+      s.money-=q.money;
       log('营造 · '+CountyBuild.tools[q.tool].name+' × '+plans.length+'，用银 '+q.money+' 两。');
       return true;
     }
@@ -112,6 +119,9 @@
       if(subject==='build'){
         if(!construct(id))return false;
         label='营造 · '+CountyBuild.tools[id[0].tool].name;
+      }else if(subject==='city'){
+        if(!ReignCity.expand(s,id,log))return false;
+        label='扩城 · '+ReignCity.level(s).name;
       }else if(subject==='case'){
         const c=s.petitions[0];
         if(!c||!ReignAffairs.resolve(s,c,id,log))return false;

@@ -9,7 +9,7 @@ function countyControls(canvas,cam,ui){
     return {x:Math.round(p.x),z:Math.round(p.z)};
   }
   function preview(){
-    return hover && ui.tool ? countyStroke(ui.model,ui.tool,ui.rotation,anchor,cell(hover)) : [];
+    return hover && ui.tool ? countyStroke(ui.model,ui.tool,ui.rotation,anchor,cell(hover)).map(ui.check) : [];
   }
   function clear(){hover=anchor=last=down=null;mode='';pointers.clear();canvas.classList.remove('grab');ui.dirty()}
   function reset(){clear();keys.clear()}

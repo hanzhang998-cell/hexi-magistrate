@@ -3,7 +3,7 @@
 // 长期平衡抽测，单独执行 node tests/reign-balance.cjs。地块取自整局回归验证过的西郊空地。
 const assert=require('node:assert/strict');
 require('../public/county/build.js');
-for(const name of ['water','economy','career','affairs','reign'])require('../public/reign/'+name+'.js');
+for(const name of ['water','economy','career','affairs','city','reign'])require('../public/reign/'+name+'.js');
 const {Reign:R,ReignWater:W,ReignCareer:C}=globalThis;
 const scenarios=Object.keys(R.stories),origins=Object.keys(R.origins);
 const strategies=[

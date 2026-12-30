@@ -8,11 +8,13 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23983926'/%3E%3Cpath d='M5 14L16 4L27 14M14 11L18 14M8 17H24L16 24M11 21L20 28' fill='none' stroke='%23fff1cf' stroke-width='2.4'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="county.css">
 <link rel="stylesheet" href="../reign/reign.css">
+<link rel="stylesheet" href="catalogue.css">
 </head>
 <body>
 <canvas id="landscape" aria-label="河西县城与郊野，可平移、缩放、转向和营造"></canvas>
 <canvas id="overlay" aria-hidden="true"></canvas>
 <div id="hud">
+<button id="takePlot" hidden></button>
 <header><div class="seal">河西<br>縣印</div><div><h1>河西守令</h1><span>县城与郊野　·　自由营造</span></div></header>
 <button class="ink" id="location" title="展开舆图，前往其他地点"><i data-icon="pin"></i><span id="district">南门长街</span><i data-icon="down"></i></button>
 <nav class="paper" aria-label="地图操作">
@@ -29,6 +31,10 @@
 <div id="orient">
 <button id="north" class="ink" title="归正方向，北方朝上"><span id="needle">北<i data-icon="north"></i></span></button>
 <div class="ink"><button id="plus" title="拉近视角" data-icon="plus"></button><button id="minus" title="拉远视角" data-icon="minus"></button></div>
+</div>
+<div id="worksBadge" class="paper">
+<button id="browse" title="查看全部营造物"><i data-icon="house"></i><span><strong>营造总册</strong><small>二十四式 · 选建 ›</small></span></button>
+<button id="bounds" title="查阅城界与扩城条件"><i data-icon="map"></i><span><strong></strong><small></small></span></button>
 </div>
 <section id="work">
 <div id="caption">
@@ -67,10 +73,14 @@
 <script src="../reign/economy.js"></script>
 <script src="../reign/career.js"></script>
 <script src="../reign/affairs.js"></script>
+<script src="../reign/city.js"></script>
+<script src="../reign/city-samples.js"></script>
 <script src="../reign/reign.js"></script>
 <script src="../reign/history.js"></script>
 <script src="../reign/fields.js"></script>
 <script src="../reign/ui.js"></script>
+<script src="portraits.js"></script>
+<script src="catalogue.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

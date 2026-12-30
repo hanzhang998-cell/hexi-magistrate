@@ -2,7 +2,13 @@
 
 开发目标是 Steam 离线单机，目前可运行的是浏览器原型。
 
-## 当前接续点 · 执印赴任
+## 当前接续点 · 城市建设
+
+`dev/hexi-city-works` 从 `6d8eb18` 接续。先读[进度](docs/河西守令/开发进度.md)、[本轮验收](docs/河西守令/城市建设验收.md)和[全项目执行计划](docs/河西守令/全项目执行计划.md)。阶段 8A–8B 已实现，下一段 8C 做民宅住户、空置与迁移。使用当前交付的源码包，旧版 main 缺少本地提交。
+
+运行 `npm test`、`node tests/reign-balance.cjs`，再 `npm start`。从 [任职模式](http://127.0.0.1:8080/county/?play) 点「城建试局 → 县令扩城」。检查 `public/reign/city.js`、`public/county/catalogue.js` 和 `tests/reign-city.cjs`。先回放 `docs/reign/示例存档` 和 `docs/city/示例存档` 再改数值。城建三档、内置试局和西郊图册由 `node scripts/city-examples.cjs` 同步生成，禁止用改写旧档掩盖兼容性回归。玩法与打包命令见[试玩指南](public/reign/README.md)。
+
+## 整局初版记录
 
 本地分支 `dev/hexi-reign` 从 `9507200` 接续。先看[全项目执行计划](docs/河西守令/全项目执行计划.md)、[进度](docs/河西守令/开发进度.md)和[整局初版验收](docs/河西守令/整局初版验收.md)。后续从阶段 8 开始。检查有无 `public/reign/reign.js` 和 `tests/reign-history.cjs`。只克隆旧版 main 可能缺少这部分，使用随交付的完整源码包即可继续。
 

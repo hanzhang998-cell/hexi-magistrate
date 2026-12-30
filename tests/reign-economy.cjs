@@ -211,3 +211,186 @@ console.log('通过17田120户、水粮守恒、商旅改道、官运跨月、�
   }
 }
 console.log('通过原始灌田地籍与17块田号、定位、格心反查一致性测试。');
+
+const limits=Object.fromEntries(Object.entries(E.facilities).map(([id,f])=>[id,f.limit]));
+const open=(buildings,extra={})=>step(game({buildings,...extra}),30);
+// 首月无免费效果，退建不退本期拨款，重建也不能占用旧名额。
+{
+  assert.equal(Object.keys(limits).length,15);
+  for(const f of Object.values(E.facilities)) {
+    assert(Number.isInteger(f.upkeep)&&f.upkeep>0);
+    assert(Number.isInteger(f.limit)&&f.limit>=1&&f.limit<=8);
+    assert(f.effect.length);
+  }
+  const s=game({buildings:{...limits}}),before=structuredClone(s);
+  const plan=E.operations(s);
+  assert.equal(plan.total,32);
+  assert.equal(plan.upkeep,103);
+  assert.equal(plan.active+plan.paid,0);
+  assert.deepEqual(s,before);
+  assert.deepEqual({...step(s,29),buildings:{}},step(game(),29));
+  step(s,1);
+  assert.deepEqual(E.operations(s).byKind,limits);
+  assert.equal(E.operations(s).paid,plan.upkeep);
+  assert.equal(s.finance.monthExpense,92+plan.upkeep);
+  const paid=s.money;
+  s.buildings.well=1;
+  E.reconcile(s);
+  s.buildings.well=6;
+  E.reconcile(s);
+  assert.equal(E.operations(s).byKind.well,1);
+  assert.equal(s.money,paid);
+  assert.equal(E.operations(step(s,30)).byKind.well,6);
+  assert.equal(E.capacity(s),460);
+  s.city={tier:2,extraHomes:20};
+  s.buildings.house=2;
+  assert.equal(E.capacity(s),496);
+  const over=open({academy:2,post:4});
+  assert.equal(E.operations(over).active,3);
+  assert.equal(E.operations(over).paid,11);
+}
+
+// 先结常费。余银六两足开两井、一鼓楼，医馆次月补足才开。
+{
+  const town={money:0,homes:160,tax:'light'};
+  const income=open({},town).finance.monthRevenue;
+  const zero=open({well:1},town);
+  assert.equal(zero.money,0);
+  assert.equal(E.operations(zero).active,0);
+  const s=open({well:2,clinic:1,watch:1},{...town,money:92-income+6});
+  const report=E.operations(s);
+  assert.equal(report.upkeep,9);
+  assert.equal(report.paid,6);
+  assert.equal(s.money,0);
+  assert.equal(report.byKind.well,2);
+  assert.equal(report.byKind.clinic,0);
+  assert.equal(report.byKind.watch,1);
+  s.money+=250;
+  assert.equal(E.operations(step(s,30)).active,4);
+}
+
+// 水井随生长期作用于缺水户，州学减实缴田赋，都不能直接添官粮。
+{
+  const plain=step(game(dry),150),wells=step(game({...dry,buildings:{well:6}}),150);
+  assert(wells.output>plain.output);
+  assert.equal(wells.irrigated,plain.irrigated);
+  for(const f of wells.families)if(f.water)assert.equal(f.harvest,plain.families[f.id-1].harvest);
+  const a=step(game(full),150),b=step(game({...full,buildings:{well:6,academy:1}}),150);
+  assert.equal(a.output,b.output);
+  assert.equal(a.finance.grainIn,Math.round(.15*a.output));
+  assert.equal(b.finance.grainIn,Math.round(.13*b.output));
+  assert(b.grain<a.grain);
+}
+
+// 乡学吸纳新户仍需住房，医馆缓解缺粮外迁，义仓按限额动用实物库存。
+{
+  const base=step(open({}),30);
+  const school=step(open({school:2}),30);
+  assert.equal(school.homes,base.homes+2);
+  assert.equal(E.capacity(base),E.capacity(school));
+  const crowded=open({school:2});
+  crowded.market.housing=crowded.homes;
+  assert.equal(step(crowded,30).homes,crowded.market.housing);
+  function shortage(buildings,grain) {
+    const s=open(buildings);
+    Object.assign(s.market,{stock:0,open:false,caravans:[]});
+    s.families.forEach(f=>{f.grain=0});
+    s.grain=grain;
+    return s;
+  }
+  const shortageOnly=step(shortage({},100),30);
+  const clinic=step(shortage({clinic:2},100),30);
+  assert.equal(clinic.homes,shortageOnly.homes+2);
+  assert(clinic.homes<436);
+  for(const [grain,amount] of [[100,30],[26,4],[13,0]]){
+    const s=shortage({granary:2},grain),initial=conserved(s);
+    step(s,29);
+    assert.equal(conserved(s),initial);
+    assert.equal(s.grain,grain-amount);
+    assert.equal(s.market.services.released,amount);
+    assert.equal(s.finance.grainOut,s.finance.rations+amount);
+  }
+}
+
+// 工坊从已拨经费发工钱；行会馆增加售粮分成，巡察院只在有商会特许时降低加价。
+{
+  const normal=step(open({}),10),works=step(open({workshop:4}),10);
+  for(const f of works.families)assert.equal(cents(f.income-normal.families[f.id-1].income),4);
+  function sell(buildings,privilege){
+    const s=step(open(buildings,{water:{guild:privilege?'accepted':'declined'}}),9);
+    const f=s.families[0],prior=f.income;
+    f.grain=13.2;
+    s.price=2;
+    step(s,1);
+    return {earned:cents(f.income-prior),price:s.price};
+  }
+  const shop=sell({},true),audit=sell({inspect:1},true),guild=sell({guild:2},true);
+  assert(audit.price<shop.price);
+  assert.equal(audit.earned-shop.earned,80);
+  assert.equal(guild.earned-shop.earned,80);
+  assert.deepEqual(sell({},false),sell({inspect:1},false));
+}
+
+// 鼓楼、军堡降低商队要求，驿站和转运仓分别缩短商路与官运。改道和官运不征关税。
+{
+  function diverted(buildings,order,defense){
+    const s=open(buildings);
+    Object.assign(s,{order,defense});
+    return step(s,1).market.diverted;
+  }
+  assert.equal(diverted({},36,25),1);
+  assert.equal(diverted({watch:3,fort:1},36,25),0);
+  assert.equal(diverted({watch:3,fort:1},35,25),1);
+  assert.equal(diverted({watch:3,fort:1},36,24),1);
+  const trade=step(open({post:2,customs:1}),15),plain=step(open({}),15);
+  assert.equal(trade.market.caravans[0].due,plain.market.caravans[0].due-2);
+  assert.equal(trade.market.caravans[0].grain,plain.market.caravans[0].grain+8);
+  const cargo=trade.market.services.cargo;
+  assert(E.act(trade,'close'));
+  step(trade,13);
+  assert.equal(trade.market.services.cargo,cargo);
+  const s=open({depot:2,customs:1});
+  assert(E.options(s).find(o=>o.id==='buy').desc.includes('8日'));
+  assert(E.act(s,'buy'));
+  const initial=s.grain;
+  step(s,7);
+  assert.equal(s.grain,initial);
+  step(s,1);
+  assert.equal(s.grain,initial+60);
+  assert.equal(s.market.services.cargo,0);
+}
+
+// 府衙节约常费有户数门槛，大市只对开市期间的成交额征税，互市关只按抵县商粮计税。
+{
+  const court=open({court:1}),small=open({court:1},{homes:310});
+  assert.equal(step(court,30).finance.monthExpense,92-8+5);
+  assert.equal(step(small,30).finance.monthExpense,92+5);
+  const bazaar=step(open({bazaar:2}),30),plain=step(open({}),30);
+  const gain=bazaar.finance.monthRevenue-plain.finance.monthRevenue;
+  assert(gain>0&&gain<=24);
+  const closed=open({bazaar:2});
+  assert(E.act(closed,'close'));
+  step(closed,29);
+  assert.equal(closed.market.services.surcharge,0);
+  const post=step(open({customs:1}),29);
+  const cargo=post.market.services.cargo;
+  assert(cargo>0);
+  const without=structuredClone(post);
+  without.market.services.cargo=0;
+  assert.equal(step(post,1).finance.monthRevenue-step(without,1).finance.monthRevenue,
+    Math.min(10,Math.floor(cargo/20)));
+}
+{
+  const s=game({buildings:{...limits}}),initial=conserved(s);
+  for(let d=1;d<=360;d++){
+    step(s,1);
+    assert.equal(conserved(s),initial,'满额设施第'+d+'日粮食守恒');
+    assert.equal(s.money,1280+s.finance.revenue-s.finance.expense);
+    assert.equal(s.grain,860+s.finance.grainIn-s.finance.grainOut);
+    assert.equal(s.output,add(s.families,'harvest'));
+  }
+  const saved=JSON.parse(JSON.stringify(s));
+  assert.deepEqual(step(saved,20),step(s,20));
+  assert.equal(E.operations(s).active,32);
+}
+console.log('通过15类设施的实际收益与费用、缺银停运、拆后重建、扩城容量、跨年拨款及全年钱粮守恒测试。');

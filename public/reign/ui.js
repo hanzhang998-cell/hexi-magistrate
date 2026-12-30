@@ -2,7 +2,8 @@
 function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   const $=s=>document.querySelector(s);
   const fields=reignFields(terrain,cam,$('#overlay'));
-  const key='hexi.reign.v1.';
+  const normal='hexi.reign.v1.',trial=normal+'city.';
+  let key=normal;
   const tabs={desk:['书案','book'],water:['水利','canal'],fields:['田籍','farm'],economy:['市易','shop'],office:['官署','gate'],build:['营造','house'],career:['仕途','north'],log:['县志','map']};
   const effects={house:'增容 8 户，还可安顿来投的匠户。',shop:'增加商队备货和商税。',farm:'增加本县收成。',road:'每六段缩短商旅运程，并缓解治安流失。',
     canal:'缓解缺水田的减产，至多计 24 段。东渠水案另办。',bridge:'缩短商旅运程，桥险时可以借道。',tree:'栽植胡杨，点缀街巷。',wall:'增益守备，六段可抵消每月城防损耗。',gate:'可抵四段城墙的守备。',erase:'只拆自建地物，不退还原有工料。'};
@@ -29,12 +30,13 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   const posted=()=>s.petitions[0];
   const rank=()=>ReignCareer.titles[s.rank];
   const date=()=>Reign.date(s.year,s.day);
-  const readSlot=slot=>{try{return localStorage.getItem(key+slot)}catch{return null}};
+  const readSlot=(slot,prefix=key)=>{try{return localStorage.getItem(prefix+slot)}catch{return null}};
   function save(slot='auto'){
     try{localStorage.setItem(key+slot,game.file());failed=false;return true}
     catch{if(!failed)notify('无法自动保存，请用书册导出存档');failed=true;return false}
   }
   function startup(){
+    key=normal;
     const options=(obj)=>Object.entries(obj).map(([id,[label]])=>'<option value="'+id+'">'+label+'</option>').join('');
     const cont=readSlot('auto');
     $('#arrival').innerHTML=`<div class="letters">
@@ -45,12 +47,34 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       <label>出身<select id="origin">${options(Reign.origins)}<option value="random">随缘</option></select></label></div>
       <p class="premise"></p>
       <div class="begin">${cont?btn('load:auto','继续任职','primary'):''}${btn('start','执印赴任',cont?'':'primary')}${btn('import','读入存档')}</div>
+      ${btn('trials','城建试局　·　从县令到经略使　›','trial-link')}
       <small>一载十二月　·　随时暂停　·　可直达下一件大事</small>
     </div>`;
-    const update=()=>$('.premise').innerHTML=Reign.stories[$('#story').value][1]+'<br>'+(Reign.origins[$('#origin').value]?.[1]||'赴任时随机抽取一种出身');
+    const update=()=>$('.premise').innerHTML=ReignCity.levels[ReignCity.initial($('#story').value)].name+' · '+Reign.stories[$('#story').value][1]+'<br>'+(Reign.origins[$('#origin').value]?.[1]||'赴任时随机抽取一种出身');
     $('#story').onchange=$('#origin').onchange=update;update();
     $('#arrival').hidden=false;
     document.body.classList.add('choosing');
+  }
+  function trials(){
+    const previous=readSlot('auto',trial);
+    const hints=['四项扩城条件已齐，点左上角「县城」核对开支并扩至繁城。','打开「营造总册 → 职权」，查看知州新获的驿站、行会馆和州学权限。','十五类设施均已运转。打开总册选「军政 → 都护军堡」，可查看已建位置。'];
+    const option=(id,title,desc)=>btn('trial:'+id,'<strong>'+title+'</strong><span>'+desc+'</span>','trial-choice');
+    modal('城建试局','<p>试局使用独立存档，保留正式任职进度。选择新试局会替换上一次试局的自动进度。</p>'+
+      (previous?option('resume','继续试局',slotName(previous)):'')+
+      ReignCitySamples.map(({title},i)=>option(i,title,hints[i])).join(''));
+  }
+  function playTrial(id){
+    try{
+      const raw=id==='resume'?readSlot('auto',trial):JSON.stringify(ReignCitySamples[id].game);
+      const next=Reign.load(raw,terrain.kind);
+      key=trial;
+      setWorld(next);
+      if(!s.review&&!s.ending){
+        beginBuild();
+        fly(s.city.tier===4?['西门新城',-39,9,21,-.26,.69]:sights.plain);
+        notify(id==='0'?'点左上角「县城」核对扩城条件':'点左上角「营造总册」查阅职权与建筑');
+      }
+    }catch{key=normal;message('无法开局','未能复原这份试局，请重新选择。')}
   }
   function recall(index){
     const years=[0,...s.career.years.map(row=>row.year)];
@@ -65,7 +89,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     $('#rewind').innerHTML='<div>'+btn('past','‹ 上年','',index===0?'disabled':'')+
       '<strong>'+(index?'第 '+past.year+' 年末':'上任之初')+'</strong>'+
       btn('later','次年 ›','',index===years.length-1?'disabled':'')+btn('present','回到当下')+
-      '</div><small>旧影 · '+past.homes+' 户　自建 '+model.items().length+' 处　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
+      '</div><small>旧影 · '+past.homes+' 户　自建 '+model.items().length+' 处　'+ReignCity.level(past).name+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
   }
   function present(){
     memory=null;
@@ -114,7 +138,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function paint(){
     if(!s)return;
-    $('#hud header span').textContent=rank()+'　·　'+Reign.stories[s.scenario][0];
+    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===trial?'试局':s.homes+' 户');
     const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','fields'],['粮价',s.price.toFixed(2),'','economy']];
     $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
     const [id,title,desc,where]=task();
@@ -165,7 +189,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
         .filter(([slot])=>readSlot(slot))
         .map(([slot,name])=>[name,slotName(readSlot(slot)),btn('load:'+slot,'读档','action')]);
       const roll=backups.length?'<details><summary>自动备份 · 月初轮换与年考</summary>'+table(['节点','留存','续玩'],backups)+'</details>':'';
-      sheet('任职档案','<p>'+date()+' · '+rank()+' · '+(failed?'本机存储失败，请导出。':'自动保存于此浏览器。另起新局将替换自动进度，请先留档。')+'</p>'+
+      sheet(key===trial?'城建试局档案':'任职档案','<p>'+date()+' · '+rank()+' · '+(failed?'本机存储失败，请导出。':'自动保存于此浏览器。另起新局将替换自动进度，请先留档。')+'</p>'+
         table(['卷','留存','存档','续玩'],slots)+roll+foot(['export','导出存档',true],['import','读入文件'],['restart','另赴新任']));return;
     }
     if(id==='desk'){
@@ -216,11 +240,14 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function plan(plans){
     if(s.review||s.ending)return show('career');
+    if(!plans.length)return notify('请在本县范围内分段营造');
     proposal=game.quote(plans);
-    if(!proposal)return notify(plans[0]?.reason||'此处无法施工');
+    if(!proposal)return notify(plans.find(p=>p.reason)?.reason||ReignCity.reason(s,game.model,plans[0])||'此处无法施工');
     const q=proposal;
     const affordable=s.money>=q.money;
-    sheet(CountyBuild.tools[q.tool].name+' · '+q.items.length+' 处','<p>'+effects[q.tool]+'</p><p>用银 <b>'+q.money+' 两</b>，'+(affordable?'余银 '+(s.money-q.money)+' 两。':'库银不足。')+
+    const f=ReignEconomy.facilities[q.tool];
+    const info=f?f.effect+'</p><p>月费 '+f.upkeep+' 两，月底预拨下月用度，缺银时停运。':effects[q.tool];
+    sheet(CountyBuild.tools[q.tool].name+' · '+q.items.length+' 处','<p>'+info+'</p><p>用银 <b>'+q.money+' 两</b>，'+(affordable?'余银 '+(s.money-q.money)+' 两。':'库银不足。')+
       (plans.length>q.items.length?'跳过 '+(plans.length-q.items.length)+' 处。':'')+'盖印即刻执行，不能撤销。</p>'+
       (affordable?foot(['close','改拟'],['approve','盖印',true]):foot(['close','改拟'])));
   }
@@ -272,7 +299,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function dispatch(command){
     const [id,arg,value]=command.split(':');
-    if(id==='recall')recall(s.career.years.length);
+    if(id==='trials')trials();
+    else if(id==='trial')playTrial(arg);
+    else if(id==='recall')recall(s.career.years.length);
     else if(id==='past')recall(yearIndex-1);
     else if(id==='later')recall(yearIndex+1);
     else if(id==='present')present();
@@ -320,7 +349,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       return;
     }
     if(e.key==='Escape'&&building&&!ui.tool)endBuild();
-    if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){
+    if(!building&&e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){
       e.preventDefault();dispatch('pause');
     }
   },true);
@@ -332,7 +361,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(elapsed>=20000){const days=Math.floor(elapsed/20000);elapsed%=20000;advance(days)}
   },120);
   startup();
-  return {inspect,plan,beginBuild,draw:()=>{
+  return {inspect,plan,beginBuild,effects,get state(){return s},extend:id=>change('city',id),draw:()=>{
     if(!s)return;
     fields.draw(memory?memory.s:s);
     const n=fields.find(terrain.at(Math.round(cam.view.x),Math.round(cam.view.z)));

@@ -2,23 +2,12 @@
 
 // 由整局入口驱动各模块。读档从空白世界回放，除降职移交的预置案卷外均只做玩家操作。
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const vm=require('node:vm');
 require('../public/county/build.js');
-for (const name of ['water','economy','career','affairs','reign']) require('../public/reign/'+name+'.js');
+for (const name of ['water','economy','career','affairs','city','reign']) require('../public/reign/'+name+'.js');
 const {Reign:R,ReignWater:W,ReignCareer:C}=globalThis;
 
 // 地物与游戏共用县城、郊外几何的占地登记，验证真实河道和空地。
-const context=vm.createContext({});
-context.window=context;
-for (const name of ['demo/three.min','county/land','county/town','county/world']) {
-  const filename=require.resolve('../public/'+name+'.js');
-  vm.runInContext(fs.readFileSync(filename,'utf8'),context,{filename});
-}
-const terrain=context.countyTerrain();
-const scene=new context.THREE.Scene();
-context.makeCountyLand(context.THREE,scene,terrain.mark);
-context.makeCountyTown(context.THREE,scene,terrain.mark);
+const terrain=require('../scripts/city-terrain.cjs')();
 const start=(story='town',origin='scholar')=>R.start(story,origin,terrain.kind);
 const load=text=>R.load(text,terrain.kind);
 function same(a,b) {
