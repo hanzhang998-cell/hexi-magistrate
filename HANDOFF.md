@@ -1,5 +1,13 @@
 # 《河西守令》(Hexi Magistrate) 任务交接文档 (HANDOFF)
 
+## 东渠春水 · 独立试玩
+
+- [试玩说明和代码](public/demo/) 位于 `public/demo/index.html`，可直接双击。运行仓库服务后使用 `/demo/index.html`。随附 Three.js r160 和许可，不依赖下方旧原型的模块导入。
+- [长期治理总纲](docs/河西守令/河西守令-玩法总纲.md) 记录 39 项设计。重点见第 39 项的渐进开放规则。首个试玩只呈报一件水案，完工才出现分水令，暂未实现整年仕途。
+- 发布前执行 `node public/demo/test.cjs`。更新文件时，同步刷新 [离线包](docs/demo/hexi-demo.zip)。[E2 美术基准](docs/河西守令/E2-淡墨街巷.png) 也用于无 WebGL 时的静态降级。
+
+以下为原十二日版本的交接记录。
+
 > **更新时间**：2026-12-30 | **当前版本**：**`v1.0` 线上首发版（微距城门视觉标杆 + 十二日筑城治政双沙盘串联版）**
 > **线上正式试玩地址**：https://hexi-magistrate-d2vughtija-de.a.run.app （主入口：阳关驿微距立体沙盘 `/`；可玩治城入口：`/game.html`）
 > **云端运行环境**：Google Cloud Run 服务 `hexi-magistrate`（区域 `asia-east1`，Starter Tier 项目 `eternal-precept-14flp`）

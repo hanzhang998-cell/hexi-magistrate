@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古城画质对比</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f4e9d2;--gold:#e7b779;--ink:#171816;--line:#49483f}
+body{margin:0;background:var(--ink);color:var(--paper);font:15px/1.48 "Microsoft Yahei","PingFang SC",sans-serif}
+main{margin:auto;width:min(95%,1550px,max(980px,calc((100svh - 205px)*1.79)));padding:22px 0 14px}
+header,nav,.title,.row,footer{display:flex;align-items:center;gap:12px}
+header,footer,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:18px}
+h1{font:600 clamp(22px,2.2vw,32px)/1.2 SimSun,serif;letter-spacing:.09em;margin:0}
+.title svg{width:39px;color:var(--gold)}
+button,select,a{cursor:pointer;font:inherit;color:inherit;text-decoration:none}
+button,select,.link{background:transparent;border:1px solid var(--line);padding:6px 14px;border-radius:4px}
+option{background:var(--ink)}
+button:hover,select:hover,.link:hover{border-color:var(--gold);color:var(--gold)}
+button[aria-pressed=true]{background:var(--paper);border-color:var(--paper);color:var(--ink)}
+nav{gap:6px}
+#overview{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px}
+#overview button{text-align:left;padding:0;border:0;display:block}
+#overview img{width:100%;display:block;border-radius:4px}
+#overview button:hover img{outline:1px solid var(--gold)}
+strong{font-size:17px;font-weight:500}
+b{color:var(--gold);font:italic bold 21px Georgia;margin-right:9px}
+small,footer{color:#b7b3a6;font-size:13px}
+.caption{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 14px;margin-top:6px}
+footer{margin-top:18px;border-top:1px solid var(--line);padding-top:12px}
+footer a:hover{text-decoration:underline;color:var(--paper)}
+.row{margin-bottom:14px;flex-wrap:wrap}
+#stage{position:relative;aspect-ratio:1672/941;overflow:hidden;--cut:50%;background:black;border-radius:4px}
+#stage img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#leftImg{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#bar{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 8px #0008;left:var(--cut);transform:translateX(-50%);pointer-events:none}
+#bar:after{position:absolute;content:"‹  ›";color:#222;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--paper);width:40px;height:40px;text-align:center;font:bold 23px/38px Arial;border-radius:100%;box-shadow:0 2px 10px #0006}
+input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#stage:focus-within{outline:2px solid var(--gold)}
+#single img{display:block;width:100%}
+#single .row div{display:flex;gap:8px}
+#single p,#compare p{text-align:center;color:#c8bda9;margin:12px 0 0}
+[hidden]{display:none!important}
+@media(max-width:880px){#overview{grid-template-columns:1fr}main{width:94%}header{flex-wrap:wrap}.row{gap:6px}select{max-width:43vw;padding:6px 3px}button,.link{padding:6px 9px}body{font-size:14px}.title{gap:6px}small{font-size:12px}footer{align-items:flex-start}footer a{white-space:nowrap}}
+</style>
+<main>
+<header>
+<div class="title"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 40h42M7 40V25h34v15M18 40v-6a6 6 0 0 1 12 0v6M12 25V15h24v10M5 13q9 1 15-7h8q6 8 15 7l-5 3H10ZM18 16v9m12-9v9M3 22l4 3m38-3-4 3"/></svg><h1>古城画质对比</h1></div>
+<nav><button id="all">四图总览</button><button id="pair">滑动对比</button><button id="one">单图查看</button></nav>
+</header>
+<section id="overview"></section>
+<section id="compare" hidden>
+<div class="row"><select id="left" aria-label="左图"></select><button id="flip" aria-label="交换左右两图">⇄</button><select id="right" aria-label="右图"></select></div>
+<div id="stage"><img id="rightImg" alt=""><img id="leftImg" alt=""><div id="bar"></div><input type="range" id="slider" min="0" max="100" value="50" step=".1" aria-label="对比分界线"></div>
+<p>左右拖动分界线，比较屋瓦、墙面和景深。下拉菜单中可选原始参考图。</p>
+</section>
+<section id="single" hidden>
+<div class="row"><select id="item" aria-label="查看图片"></select><div><button id="prev" aria-label="上一张">←</button><button id="next" aria-label="下一张">→</button><a class="link" target="_blank" rel="noopener" id="full">打开原图 ↗</a></div></div>
+<img id="large" alt=""><p id="note"></p>
+</section>
+<footer><span>概念效果图　·　1672 × 941　·　各版建筑与道具有少量差异</span><a href="生成提示词.md" download>保存生成提示词 ↓</a></footer>
+</main>
+<script>
+const data=[["A-轻量低多边形.png","轻量低多边形","大色块和几何树冠，远看也能分清街巷。"],["B-标准国风.png","标准国风","瓦片和木窗层次清楚，保留手绘质感。"],["C-高清写实.png","高清写实","从近处的瓦片到远处的砖缝都能看清。"],["D-电影级移轴.png","电影级移轴","前后景柔和虚化，城门像微缩模型。"],["参考图.png","原始参考图","用户提供的原图，630 × 357。"]];
+const byId=id=>document.getElementById(id);
+const left=byId('left'),right=byId('right'),item=byId('item');
+const ids=['A','B','C','D','原'];
+data.forEach(([src,name,detail],i)=>{
+  for(const menu of [left,right,item])menu.add(new Option(i===4?name:ids[i]+' · '+name,i));
+  if(i===4)return;
+  const card=document.createElement('button');
+  card.innerHTML='<img alt="" src="'+src+'"><span class="caption"><strong><b>'+ids[i]+'</b>'+name+'</strong><small>'+detail+'</small></span>';
+  card.onclick=()=>{item.value=i;show(2)};
+  byId('overview').appendChild(card);
+});
+function setPhoto(id,menu){
+  const [src,name]=data[menu.value];
+  byId(id).src=src;
+  byId(id).alt=name;
+}
+function refreshSingle(){
+  setPhoto('large',item);
+  byId('full').href=data[item.value][0];
+  byId('note').textContent=data[item.value][2];
+}
+function refreshPair(){
+  setPhoto('leftImg',left);setPhoto('rightImg',right);
+  for(const menu of [left,right])for(const opt of menu.options)opt.disabled=opt.value===(menu===left?right:left).value;
+}
+function show(n){
+  ['overview','compare','single'].forEach((id,i)=>byId(id).hidden=n!==i);
+  ['all','pair','one'].forEach((id,i)=>byId(id).setAttribute('aria-pressed',n===i));
+  if(n===1)refreshPair();
+  if(n===2)refreshSingle();
+  window.scrollTo(0,0);
+}
+left.value=2;right.value=3;item.value=3;
+left.onchange=right.onchange=refreshPair;
+byId('flip').onclick=()=>{[left.value,right.value]=[right.value,left.value];refreshPair()};
+byId('slider').oninput=e=>byId('stage').style.setProperty('--cut',e.target.value+'%');
+item.onchange=refreshSingle;
+function step(delta){item.value=(Number(item.value)+delta+data.length)%data.length;refreshSingle()}
+byId('prev').onclick=()=>step(-1);byId('next').onclick=()=>step(1);
+['all','pair','one'].forEach((id,i)=>byId(id).onclick=()=>show(i));
+document.onkeydown=e=>{
+  if(e.key==='Escape')show(0);
+  if(byId('single').hidden||e.target.tagName==='SELECT')return;
+  if(e.key==='ArrowRight')step(1);
+  if(e.key==='ArrowLeft')step(-1);
+};
+show(0);
+</script>
+</html>

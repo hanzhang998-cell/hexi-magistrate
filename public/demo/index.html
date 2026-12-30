@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>河西守令 · 东渠春水</title>
+  <link rel="stylesheet" href="城卷.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="coin" viewBox="0 0 32 32"><path d="M3 11Q8 14 12 9Q16 5 20 9Q24 14 29 11L25 22Q16 28 7 22Z" fill="#c98b3e" fill-opacity=".6"/><path d="M4 12Q16 23 28 12M9 13Q16 1 23 13"/></symbol>
+    <symbol id="grain" viewBox="0 0 32 32"><path d="M6 29Q18 18 23 7M7 25Q1 20 4 15Q10 17 7 25ZM12 20Q5 15 9 10Q15 14 12 20ZM17 14Q12 9 16 4Q21 8 17 14ZM21 10Q20 4 27 2Q28 8 21 10ZM8 25Q15 21 19 25Q16 29 8 25ZM13 20Q21 15 24 20Q19 24 13 20ZM19 14Q25 9 29 14Q26 18 19 14Z" fill="#c5964a" fill-opacity=".65"/></symbol>
+    <symbol id="homes" viewBox="0 0 32 32"><circle cx="13" cy="10" r="5"/><path d="M3 26Q4 17 13 17Q23 17 23 26ZM21 6C27 5 28 14 22 15M23 18Q29 18 29 26L26 26"/></symbol>
+    <symbol id="trust" viewBox="0 0 32 32"><path d="M16 26L5 15C-1 6 10 1 16 9C22 1 33 6 27 15Z" fill="#bd553f" fill-opacity=".5"/><path d="M12 16L15 19L21 13"/></symbol>
+    <symbol id="city" viewBox="0 0 32 32"><path d="M2 27H30M4 27V17H28V27M7 17V10H25V17M3 10Q13 8 16 3Q19 8 29 10Z M13 27V23A3 3 0 0 1 19 23V27M11 12V16M16 12V16M21 12V16M2 15H30"/></symbol>
+    <symbol id="water" viewBox="0 0 32 32"><path d="M2 22Q5 19 9 22T16 22T23 22T30 22M3 27Q6 24 10 27T17 27T24 27T30 27M5 18V13Q17 1 27 13V18M10 18Q16 8 22 18M5 13V9M27 13V9M16 7V3"/></symbol>
+    <symbol id="book" viewBox="0 0 32 32"><path d="M5 6Q6 3 10 4H26V24H9Q4 24 5 28ZM5 27Q5 29 9 29H26V24M10 4V24M14 10H22M14 14H20"/></symbol>
+    <symbol id="letter" viewBox="0 0 32 32"><path d="M4 7H28V25H4Z M4 8L16 17L28 8M4 24L13 15M28 24L19 15"/><circle cx="16" cy="16" r="3.5" fill="currentColor"/></symbol>
+    <symbol id="expand" viewBox="0 0 32 32"><path d="M5 12V5H12M20 5H27V12M27 20V27H20M12 27H5V20"/></symbol>
+    <symbol id="menu" viewBox="0 0 32 32"><path d="M5 8H27M5 16H27M5 24H27"/></symbol>
+    <symbol id="arrow" viewBox="0 0 32 32"><path d="M4 16H28M20 10L28 16L20 22"/></symbol>
+    <symbol id="sun" viewBox="0 0 32 32"><circle cx="16" cy="16" r="7"/><path d="M16 2V6M16 26V30M2 16H6M26 16H30M6 6L9 9M23 23L26 26M6 26L9 23M23 9L26 6"/></symbol>
+  </defs>
+</svg>
+<canvas id="world" aria-label="可拖动的河西县城三维舆图"></canvas>
+<div id="fallback" hidden>当前设备无法启用 3D，仍可批阅公文和推进日期。</div>
+<div id="loading">铺展河西舆图…</div>
+<header class="brand">
+  <div class="seal">河西<br>县印</div>
+  <div><h1>河西守令</h1><small>河西县　·　初任县令</small></div>
+</header>
+<div id="resources" class="paper">
+  <span title="县库现银"><svg><use href="#coin"/></svg>府库<b id="silver"></b>两</span>
+  <span title="官仓存粮"><svg><use href="#grain"/></svg>官粮<b id="rice"></b>石</span>
+  <span title="全县在册民户"><svg><use href="#homes"/></svg>民户<b id="families"></b>户</span>
+  <span title="民心满值为 100"><svg><use href="#trust"/></svg>民心<b id="people"></b></span>
+</div>
+<div class="tools"><button id="fs" title="全屏"><svg><use href="#expand"/></svg></button><button id="menuBtn" title="菜单与操作说明"><svg><use href="#menu"/></svg></button></div>
+<div class="maptools"><button id="plus" title="放大">＋</button><button id="minus" title="缩小">−</button></div>
+<div id="marker" hidden><b>城东灌渠</b><span id="flow"></span></div>
+<aside id="docket" class="paper">
+  <div class="subtitle"><svg><use href="#letter"/></svg><span id="from">工房呈报</span><span id="status">待批</span></div>
+  <h2 id="caseTitle">城东灌渠失修</h2>
+  <p id="summary"></p>
+  <button class="primary" id="review">批阅公文</button>
+</aside>
+<div class="calendar dark">
+  <div class="date"><svg><use href="#sun"/></svg><span id="date"></span></div>
+  <div class="speed"><button data-v="0" class="selected" title="暂停">Ⅱ</button><button data-v="1">1×</button><button data-v="2">2×</button><button data-v="5">5×</button><button data-v="10">10×</button></div>
+</div>
+<nav class="dark"><button id="town" class="active"><svg><use href="#city"/></svg>县城</button><button id="canal"><svg><use href="#water"/></svg>东渠</button><button id="bookBtn"><svg><use href="#book"/></svg>县志</button></nav>
+<div id="notice" hidden role="status"></div>
+<dialog id="dialog" class="paper"><button aria-label="返回地图" id="close">×</button><main></main></dialog>
+<script src="three.min.js"></script>
+<script src="水案.js"></script>
+<script src="关城.js"></script>
+<script src="街市.js"></script>
+<script src="东渠.js"></script>
+<script src="舆图.js"></script>
+<script src="县务.js"></script>
+</body>
+</html>

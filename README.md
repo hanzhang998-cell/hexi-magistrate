@@ -1,5 +1,17 @@
 # 《河西守令》(Hexi Magistrate)
 
+## 新试玩 · 东渠春水
+
+[下载离线试玩包](https://github.com/hanzhang998-cell/hexi-magistrate/raw/refs/heads/main/docs/demo/hexi-demo.zip) · [试玩说明与源码](public/demo/) · [长期玩法总纲](docs/河西守令/河西守令-玩法总纲.md) · [美术方案与设计资料](docs/河西守令/)
+
+解压后用桌面浏览器打开 `index.html`，点击右下角的「批阅公文」。县令上任第一天，东渠下游 120 户农家中还有 82 户缺水。你要决定如何修渠，以及通水后先满足农田还是磨坊。可快进至完工和结案，对照六种选择组合带来的钱粮、民心和灌溉差异。
+
+克隆仓库后可直接打开 `public/demo/index.html`，或启动下方本地服务后访问 [东渠春水](http://localhost:8080/demo/index.html)。开发测试可运行 `node public/demo/test.cjs`。本案从正月初一到二月末，独立于原有十二日玩法。长期治理总纲中的自由建造、考核与升迁等内容仍处于规划阶段。
+
+![东渠春水实机画面](docs/demo/preview.png)
+
+## 早期原型
+
 古风写实移轴微缩（Tilt-Shift Miniature Diorama）关城营造与边塞百官治理沙盘。
 
 ## 核心内容
