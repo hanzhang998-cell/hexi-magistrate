@@ -1,7 +1,9 @@
 .git/
 .gitignore
+.firebaserc
 docs/
 README.md
+HANDOFF.md
 .env
 .env.*
 .venv/
