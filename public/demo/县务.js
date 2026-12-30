@@ -34,7 +34,7 @@
       !s.water?['乡民请愿','待批','东渠如何分水','磨坊和农户都等着开闸。水有限，先供哪一边？','签发分水令']:
       ['工房旬报','施行中','东渠水情','农田得水 '+s.irrigated+' 户，磨坊缴银 '+s.revenue+' 两。二月末结案。','快进至结案']
     ;['from','status','caseTitle','summary'].forEach((id,i)=>$(id).textContent=data[i])
-    $('review').innerHTML=data[4]+'<svg><use href="#arrow"/></svg>'
+    $('review').textContent=data[4]
     lastDay=s.day
   }
   function show(kicker,title,content){

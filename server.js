@@ -88,7 +88,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  sendSafeFile(res, PUBLIC_DIR, pathname);
+  if (pathname === '/demo') {
+    res.writeHead(302, { Location: '/demo/' });
+    res.end();
+    return;
+  }
+  sendSafeFile(res, PUBLIC_DIR, pathname === '/demo/' ? 'demo/index.html' : pathname);
 });
 
 server.listen(PORT, HOST, () => {
