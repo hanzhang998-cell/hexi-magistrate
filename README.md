@@ -1,5 +1,7 @@
 # 《河西守令》(Hexi Magistrate)
 
+**换电脑继续开发请先读 [接手指南](CONTINUE.md)**，再看[画风与素材索引](docs/河西守令/README.md)和[玩法决策与开发计划](docs/河西守令/开发计划.md)。当前美术基准是 E2 淡墨街巷，旧版写实沙盘独立保留。
+
 ## 新试玩 · 东渠春水
 
 [下载离线试玩包](https://github.com/hanzhang998-cell/hexi-magistrate/raw/refs/heads/main/docs/demo/hexi-demo.zip) · [试玩说明与源码](public/demo/) · [长期玩法总纲](docs/河西守令/河西守令-玩法总纲.md) · [美术方案与设计资料](docs/河西守令/)

@@ -1,5 +1,7 @@
 # 《河西守令》(Hexi Magistrate) 任务交接文档 (HANDOFF)
 
+> **当前交接入口**　先读 [CONTINUE.md](CONTINUE.md)。新方向以 [E2 淡墨街巷](docs/河西守令/README.md) 和 [39 项玩法总纲](docs/河西守令/河西守令-玩法总纲.md) 为准。下方第 0 至 6 节的写实移轴目标、开发优先级和发布命令仅供维护旧版时参考。换机无需部署。
+
 ## 东渠春水 · 独立试玩
 
 - [试玩说明和代码](public/demo/) 位于 `public/demo/index.html`，可直接双击。运行仓库服务后使用 `/demo/index.html`。随附 Three.js r160 和许可，不依赖下方旧原型的模块导入。
