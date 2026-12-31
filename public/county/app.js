@@ -16,7 +16,7 @@ function openCounty(){
   const controls=countyControls(canvas,cam,ui);
   const {tools}=CountyBuild;
   let toastTimer,changed=true,activeUntil=0,plotNo=0;
-  let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='',overlayScene;
+  let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='',overlayScene,wallTopoKey='',wallTopoCache=null;
   function wake(){
     if(drawing||frameId||document.hidden)return;
     clearTimeout(wakeTimer);
@@ -33,6 +33,79 @@ function openCounty(){
     clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.hidden=true,2100);
   }
   function hideInfo(){info.hidden=true}
+  function pop4(m){return (m&1)+((m>>1)&1)+((m>>2)&1)+((m>>3)&1)}
+  function decorateWalls(s,list){
+    const RP=globalThis.ReignPlan;
+    if(!s?.plan||!RP)return list;
+    let hasWall=false,geomSig='';
+    for(let i=0;i<list.length;i++){
+      const it=list[i];
+      if(it&&(it.tool==='wall'||it.tool==='gate')){
+        hasWall=true;
+        geomSig+=it.tool[0]+it.x+','+it.z+','+(it.w||1)+'x'+(it.d||1)+','+(it.rotation||0)+';';
+      }
+    }
+    if(!hasWall)return list;
+    let topo=null;
+    const CCO=globalThis.CountyCityOverlay;
+    if(CCO&&typeof CCO.wallTopology==='function'){
+      const tKey=terrain.revision+'|'+geomSig;
+      if(tKey!==wallTopoKey){
+        wallTopoCache=CCO.wallTopology(list,terrain,s.plan.wallLevels,terrain.bounds);
+        wallTopoKey=tKey;
+      }
+      topo=wallTopoCache;
+    }
+    return list.map(it=>{
+      if(!it||(it.tool!=='wall'&&it.tool!=='gate'))return it;
+      const wallStage=RP.wallLevel(s,it.x,it.z,model,terrain.kind);
+      const entry=topo?topo.get(it.x+','+it.z):null;
+      const corner=!!(it.tool==='wall'&&entry&&(entry.corner||entry.junction||pop4(entry.mask)===1));
+      return {...it,wallStage,corner};
+    });
+  }
+  function buildScaffolds(s){
+    const out=[];
+    if(!s)return out;
+    const turn=s.turn||0;
+    if(s.water?.status==='building'){
+      const mx=sights.mill?sights.mill[1]:44,mz=sights.mill?sights.mill[2]:14;
+      const rem=Number.isFinite(s.water.deadline)?Math.max(0,s.water.deadline-turn):3;
+      out.push({x:mx,z:mz,w:3,d:3,progress:Math.max(.2,Math.min(.9,1-rem/10))});
+    }
+    if(s.borough?.project){
+      const bp=s.borough.project;
+      const rem=Number.isFinite(bp.finish)?Math.max(0,bp.finish-turn):2;
+      out.push({x:bp.x,z:bp.z,w:3,d:3,progress:Math.max(.2,Math.min(.95,1-rem/12))});
+    }
+    if(s.frontier?.project){
+      const fp=s.frontier.project;
+      const ringKey=fp.ring||s.frontier.ring||'inner';
+      const ring=globalThis.FrontierMap?.rings?.[ringKey]||(ringKey==='outer'?{x:23,z:19}:{x:13,z:11});
+      const days=Math.max(1,fp.days||1);
+      const start=Number.isFinite(fp.finish)?fp.finish-days+1:turn;
+      const progress=Math.max(.15,Math.min(.95,(turn-start+.5)/days));
+      const rx=ring.x,rz=ring.z,hx=Math.round(rx*.5),hz=Math.round(rz*.5);
+      const pts=[[-rx,-rz],[hx,-rz],[rx,-rz],[rx,hz],[rx,rz],[-hx,rz],[-rx,rz],[-rx,-hz]];
+      for(let i=0;i<pts.length;i++){
+        out.push({x:pts[i][0],z:pts[i][1],w:2,d:2,progress});
+      }
+    }
+    const cells=s.plan?.project?.cells;
+    if(Array.isArray(cells)&&cells.length){
+      const pp=s.plan.project;
+      const days=Math.max(1,pp.days||1);
+      const start=Number.isFinite(pp.start)?pp.start:(Number.isFinite(pp.finish)?pp.finish-days+1:turn);
+      const progress=Math.max(.15,Math.min(.95,(turn-start+.5)/days));
+      const count=Math.min(16,cells.length);
+      for(let i=0;i<count;i++){
+        const idx=count===1?0:Math.floor(i*(cells.length-1)/(count-1));
+        const c=cells[idx];
+        out.push({x:c.x,z:c.z,w:2,d:2,progress});
+      }
+    }
+    return out;
+  }
   function sync(scene){
     book?.label();
     // 试局和历年舆图可共用一套地形，但田签及灾情只属于当前读入的世界。
@@ -40,11 +113,24 @@ function openCounty(){
       overlayScene=scene;
       atlas.resetOverlay();
     }
-    const items=governing?ReignBorough.decorate(scene||reign?.displayState,model.items()):model.items();
+    const s=scene||reign?.displayState||null;
+    const rawItems=governing?ReignBorough.decorate(s,model.items()):model.items();
+    const items=decorateWalls(s,rawItems);
+    const scaffolds=buildScaffolds(s);
+    const entities=s&&globalThis.ReignGrowth?.bindEntities?ReignGrowth.bindEntities(s,model,terrain.kind):null;
+    const cleared=Array.isArray(s?.plan?.cleared)?s.plan.cleared:[];
+    const meta={scaffolds,entities,cleared};
+    let wallSig='';
+    for(let i=0;i<items.length;i++){
+      const it=items[i];
+      if(it?.wallStage!=null)wallSig+=it.x+','+it.z+':'+it.wallStage+(it.corner?'c':'')+';';
+    }
+    const entSig=entities?entities.walkers.length+':'+entities.caravans.map(c=>c.id+'@'+c.x+','+c.z).join(','):'';
     // 买地、换租或读档可能只改账册。地籍、入住标记及模型相同时保留几何与日影。
-    const key=terrain.revision+'/'+JSON.stringify(items);
+    const key=[terrain.revision,JSON.stringify(items),wallSig,s?.plan?.project?.finish||0,cleared.length,
+      s?.borough?.project?.finish||0,s?.frontier?.project?.finish||0,s?.water?.status||'',scaffolds.length,entSig].join('/');
     if(graphics!==synced||key!==syncedKey){
-      graphics.sync(items);atlas.sync(items);
+      graphics.sync(items,meta);atlas.sync(items);
       synced=graphics;syncedKey=key;lastScene='';
     }
     $('#undo').disabled=!work.back.length;
@@ -452,7 +538,8 @@ function openCounty(){
     // 仅光标在同格内移动时复用当前场景。低速设备的动态点景降低刷新频率。
     const root=document.documentElement,still=root.hasAttribute('data-still');
     const season=governing&&!root.hasAttribute('data-original')?root.dataset.season:'';
-    const signature=changed?[...Object.values(cam.view),season,still,innerWidth,innerHeight,devicePixelRatio,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
+    const weather=root.dataset.weather||'',tod=root.dataset.tod||'';
+    const signature=changed?[...Object.values(cam.view),season,weather,tod,still,innerWidth,innerHeight,devicePixelRatio,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
     const delay=still?Infinity:graphics.flat?150:graphics.low?950:32;
     if(signature!==lastScene||active!==moving||(!folio.open&&now-lastDraw>=delay)){
       graphics.draw(still?0:now/1000,active,plan,season);
@@ -482,7 +569,7 @@ function openCounty(){
     else dirty();
   });
   new MutationObserver(()=>dirty()).observe(document.documentElement,
-    {attributes:true,attributeFilter:['data-still','data-original','data-season']});
+    {attributes:true,attributeFilter:['data-still','data-original','data-season','data-weather','data-tod']});
   if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,startZoneBrush});
   book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrain});
   ui.check=book.check;

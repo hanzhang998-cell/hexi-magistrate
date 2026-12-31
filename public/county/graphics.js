@@ -68,9 +68,23 @@ function countyFrontierPick(T,terrain,camera,settlement,works,u,v){
   const ray=new T.Raycaster();
   ray.setFromCamera(new T.Vector2(u*2/innerWidth-1,1-v*2/innerHeight),camera);
   const layers=[...settlement.children,...works.children.filter(m=>m.visible)].filter(m=>!m.userData?.ignorePick);
-  const hit=ray.intersectObjects(layers,false)[0];
-  if(!hit)return null;
-  return {x:Math.round(hit.point.x),z:Math.round(hit.point.z)};
+  if(!terrain.isV3){
+    const hit=ray.intersectObjects(layers,false)[0];
+    if(!hit)return null;
+    return {x:Math.round(hit.point.x),z:Math.round(hit.point.z)};
+  }
+  const hits=ray.intersectObjects(layers,true);
+  for(const h of hits){
+    const o=h.object;
+    if(!o.isMesh||!o.visible||o.isPoints||o.userData?.ignorePick||o.material?.transparent)continue;
+    let skip=false;
+    for(let p=o.parent;p;p=p.parent){
+      if(!p.visible||p.name==='distant_ink_ridges'||p.userData?.ignorePick){skip=true;break;}
+    }
+    if(skip)continue;
+    return {x:Math.round(h.point.x),z:Math.round(h.point.z)};
+  }
+  return null;
 }
 
 // 软件 WebGL 逐顶点处理成本高。将大批次的静态屋瓦、地面和树叶按格分区，
@@ -531,7 +545,8 @@ function countyGraphics(canvas,terrain,cam) {
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,800);
   const sun=new T.DirectionalLight(0xfff0db,2.24);
   sun.position.set(62,96,54);
-  scene.add(sun,new T.HemisphereLight(0xfffbff,0xe3bc97,2.13));
+  const hemi=new T.HemisphereLight(0xfffbff,0xe3bc97,2.13);
+  scene.add(sun,hemi);
   scene.background=new T.Color(0xf1d8ae);
   const rendererName=context.getExtension('WEBGL_debug_renderer_info');
   const low=rendererName && /SwiftShader|llvmpipe|Software/i.test(context.getParameter(rendererName.UNMASKED_RENDERER_WEBGL));
@@ -591,12 +606,65 @@ function countyGraphics(canvas,terrain,cam) {
   const ghost=CountyBuild.renderer(T,preview,terrain.kind);
   const previewInk=new T.MeshLambertMaterial({transparent:true,opacity:.54,depthWrite:false,color:0x539990,side:T.DoubleSide});
   let lastPreview='';
-  const settlement=new T.Group(),travellers=new T.Group();
-  scene.add(settlement,travellers);
-  let revision=0,walk;
-  function refreshTown(){
+  const settlement=new T.Group(),travellers=new T.Group(),scaffolds=new T.Group();
+  scene.add(settlement,travellers,scaffolds);
+  const docEl=typeof document!=='undefined'?document.documentElement:null;
+  let revision=0,walk,countyArt=null,lastCountyKey='',lastClearedKey='',lastArtEnv='';
+  let scaffoldCtrl=null,lastScaffoldKey='',hasLifeEntities=false,hasWalkEntities=false;
+  const TOD_PRESETS={
+    day:{sun:0xfff0db,sunI:2.24,hemiSky:0xfffbff,hemiGnd:0xe3bc97,hemiI:2.13,bg:0xf1d8ae,mode:0,mix:0},
+    dusk:{sun:0xffbc78,sunI:1.65,hemiSky:0xffe0c4,hemiGnd:0xb87f5a,hemiI:1.48,bg:0xdcb084,mode:1,mix:1},
+    night:{sun:0x9bb2dc,sunI:0.72,hemiSky:0x6278a4,hemiGnd:0x3b4459,hemiI:0.85,bg:0x2c3648,mode:2,mix:1}
+  };
+  const lightState={
+    sunC:new T.Color(0xfff0db),hemiSky:new T.Color(0xfffbff),hemiGnd:new T.Color(0xe3bc97),bg:new T.Color(0xf1d8ae),
+    sunI:2.24,hemiI:2.13,mix:0,mode:0,tod:'day',lastT:null
+  };
+  const tmpC=new T.Color();
+  function readEnv(season='',env){
+    const rawTod=env?.tod||docEl?.dataset?.tod||'day';
+    const tod=rawTod==='dusk'||rawTod==='night'?rawTod:'day';
+    const weather=env?.weather||docEl?.dataset?.weather||'clear';
+    const still=env?.still!==undefined?!!env.still:!!docEl?.hasAttribute?.('data-still');
+    return {tod,weather,still,season:env?.season??season};
+  }
+  function disposeCountyArt(){
+    if(!countyArt)return;
+    settlement.remove(countyArt.group);
+    countyArt.dispose();
+    countyArt=null;
+    lastCountyKey='';
+    lastClearedKey='';
+    lastArtEnv='';
+  }
+  function disposeScaffolds(){
+    if(!scaffoldCtrl)return;
+    scaffolds.remove(scaffoldCtrl.group);
+    scaffoldCtrl.dispose();
+    scaffoldCtrl=null;
+    lastScaffoldKey='';
+  }
+  function refreshTown(meta){
+    const isV3=!!(terrain.isV3&&terrain.countyMap);
+    const clearedList=isV3?(Array.isArray(meta?.cleared)?meta.cleared:(Array.isArray(terrain.countyMap?.cleared)?terrain.countyMap.cleared:[])):[];
+    const clearedKey=isV3?clearedList.join(','):'';
+    const cfg=isV3?(terrain.countyMap.config||{}):null;
+    const nextCountyKey=isV3?[cfg.biome||'',cfg.size||'',cfg.seed||0,cfg.walled?1:0].join('/'):'';
+    if(isV3&&countyArt&&nextCountyKey===lastCountyKey&&typeof globalThis.makeCountyArt==='function'){
+      if(clearedKey!==lastClearedKey){
+        countyArt.rebuildCleared(clearedList);
+        lastClearedKey=clearedKey;
+      }
+      if(terrain.revision!==revision){
+        revision=terrain.revision;
+        lastPreview='';
+        preview.visible=false;
+      }
+      return;
+    }
     if(terrain.revision===revision)return;
     revision=terrain.revision;
+    disposeCountyArt();
     const geometries=new Set(),materials=new Set();
     settlement.traverse(o=>{
       if(o.isInstancedMesh)o.dispose();
@@ -606,15 +674,27 @@ function countyGraphics(canvas,terrain,cam) {
     settlement.clear();
     for(const g of geometries)g.dispose();
     for(const m of materials)m.dispose();
+    if(!isV3){hasLifeEntities=false;hasWalkEntities=false;}
     land.visible=!terrain.isV3;
     town.visible=!terrain.frontier&&!terrain.isV3;
-    const isV3=!!(terrain.isV3&&terrain.countyMap);
     const span=isV3?Math.max(76,(terrain.bounds?.halfX??68)+12,(terrain.bounds?.halfZ??55)+16):76;
     Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,far:isV3?Math.max(228,Math.ceil(span*2.5)):228});
     sun.shadow.camera.updateProjectionMatrix();
     if(isV3){
-      makeCountyBase3D(T,settlement,terrain.countyMap);
-      // M4 可在此接入 makeCountyArt
+      if(typeof globalThis.makeCountyArt==='function'){
+        const env=readEnv();
+        const artSeason=env.season||'autumn';
+        countyArt=globalThis.makeCountyArt(T,terrain.countyMap,{
+          shade,cleared:clearedList,tod:env.tod,weather:env.weather,season:artSeason
+        });
+        countyArt.group.traverse(shade);
+        settlement.add(countyArt.group);
+        lastCountyKey=nextCountyKey;
+        lastClearedKey=clearedKey;
+        lastArtEnv=env.tod+'/'+env.weather+'/'+artSeason;
+      }else{
+        makeCountyBase3D(T,settlement,terrain.countyMap);
+      }
     }else if(terrain.frontier){
       walk??=countyStreet(T,travellers,true);
       makeFrontierArt(T,settlement,terrain.parts);
@@ -623,9 +703,38 @@ function countyGraphics(canvas,terrain,cam) {
     lastPreview='';
     preview.visible=false;
   }
-  function sync(items) {
-    refreshTown();
+  function sync(items,meta) {
+    refreshTown(meta);
     built.sync(items);works.traverse(shade);
+    const hAt=terrain.isV3&&terrain.countyMap?.heightAt?((x,z)=>Math.max(0,terrain.countyMap.heightAt(x,z))):()=>0;
+    const scList=Array.isArray(meta?.scaffolds)?meta.scaffolds:[];
+    const scKey=scList.length?terrain.revision+'/'+JSON.stringify(scList):'';
+    if(scKey!==lastScaffoldKey){
+      if(!scList.length||!globalThis.countyVariantArt?.makeScaffoldGroup){
+        disposeScaffolds();
+      }else{
+        lastScaffoldKey=scKey;
+        const elevated=scList.map(s=>({...s,y:Number.isFinite(s.y)?s.y:hAt(Number(s.x)||0,Number(s.z)||0)}));
+        if(!scaffoldCtrl){
+          scaffoldCtrl=globalThis.countyVariantArt.makeScaffoldGroup(T,elevated);
+          scaffolds.add(scaffoldCtrl.group);
+        }else{
+          scaffoldCtrl.sync(elevated);
+        }
+      }
+    }
+    if(meta&&meta.entities!==undefined){
+      const ents=meta.entities;
+      const nonEmpty=Array.isArray(ents)?ents.length>0:!!(ents&&typeof ents==='object'&&Object.values(ents).some(v=>Array.isArray(v)?v.length>0:!!v));
+      if(typeof life?.setEntities==='function'){
+        life.setEntities(ents,hAt);
+        hasLifeEntities=nonEmpty;
+      }
+      if(typeof walk?.setEntities==='function'){
+        walk.setEntities(ents,hAt);
+        hasWalkEntities=nonEmpty;
+      }
+    }
     renderer.shadowMap.needsUpdate=true;
   }
   function ghostAt(plan) {
@@ -646,10 +755,12 @@ function countyGraphics(canvas,terrain,cam) {
   const paper=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.1,10);
   lens.position.z=1;
   const brush=new T.ShaderMaterial({
-    uniforms:{climate:{value:0},pigment:{value:target.texture},stepPx:{value:new T.Vector2()}},
+    uniforms:{climate:{value:0},todMode:{value:0},todMix:{value:0},pigment:{value:target.texture},stepPx:{value:new T.Vector2()}},
     vertexShader:'varying vec2 loc;void main(){loc=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
       uniform float climate;
+      uniform float todMode;
+      uniform float todMix;
       uniform sampler2D pigment;
       uniform vec2 stepPx;
       varying vec2 loc;
@@ -682,15 +793,64 @@ function countyGraphics(canvas,terrain,cam) {
           c=mix(c,vec3(.89,.92,.93),.09+snow*.58+leaf*.1);
         }
         vec3 paperColor=vec3(1.,.942,.854);
+        if(todMix>.001){
+          vec3 todPaper=todMode<1.5?vec3(.90,.71,.52):vec3(.20,.25,.35);
+          paperColor=mix(paperColor,todPaper,todMix);
+        }
         c=mix(c,paperColor,.115+.26*smoothstep(.73,1.06,loc.y));
         c=mix(c,vec3(.19,.15,.126),clamp((edge-.042)*.39,0.,.41)*(.58+.68*f));
         c+=(grain-.5)*.038+(f-.5)*.043+(g-.5)*.050;
+        if(todMix>.001){
+          vec3 warmSpot=vec3(1.,.76,.42);
+          float glow=smoothstep(.60,.96,c.r)*smoothstep(.12,.48,c.r-c.b);
+          if(todMode<1.5){
+            vec3 duskC=c*vec3(1.06,.86,.70)+warmSpot*glow*.12;
+            duskC=mix(duskC,vec3(.88,.68,.50),.08);
+            c=mix(c,duskC,todMix);
+          }else{
+            vec3 nightC=c*vec3(.52,.60,.80);
+            nightC=mix(nightC,vec3(.13,.17,.26),.16);
+            nightC+=warmSpot*glow*.38;
+            c=mix(c,nightC,todMix);
+          }
+        }
         c*=1.-.085*dot(loc-.5,loc-.5);
         gl_FragColor=vec4(c,1.);
       }
     `
   })
   paper.add(new T.Mesh(new T.PlaneGeometry(2,2),brush))
+  function applyTodLight(tod,t,still){
+    const p=TOD_PRESETS[tod]||TOD_PRESETS.day;
+    const dt=lightState.lastT===null?1:Math.max(0,t-lightState.lastT);
+    lightState.lastT=t;
+    const k=still||lightState.tod===tod?1:Math.min(1,dt*3.5);
+    // 首次或稳定为白昼时直接锁定精确基线，避免浮点插值漂移。
+    if(k>=1||(tod==='day'&&lightState.mix<.002)){
+      lightState.tod=tod;
+      lightState.sunC.setHex(p.sun);lightState.hemiSky.setHex(p.hemiSky);
+      lightState.hemiGnd.setHex(p.hemiGnd);lightState.bg.setHex(p.bg);
+      lightState.sunI=p.sunI;lightState.hemiI=p.hemiI;
+      lightState.mix=p.mix;lightState.mode=p.mode;
+    }else{
+      lightState.sunC.lerp(tmpC.setHex(p.sun),k);
+      lightState.hemiSky.lerp(tmpC.setHex(p.hemiSky),k);
+      lightState.hemiGnd.lerp(tmpC.setHex(p.hemiGnd),k);
+      lightState.bg.lerp(tmpC.setHex(p.bg),k);
+      lightState.sunI+=(p.sunI-lightState.sunI)*k;
+      lightState.hemiI+=(p.hemiI-lightState.hemiI)*k;
+      if(p.mode>0)lightState.mode=p.mode;
+      lightState.mix+=(p.mix-lightState.mix)*k;
+      if(Math.abs(p.mix-lightState.mix)<.004){
+        lightState.tod=tod;lightState.mix=p.mix;lightState.mode=p.mode;
+      }
+    }
+    sun.color.copy(lightState.sunC);sun.intensity=lightState.sunI;
+    hemi.color.copy(lightState.hemiSky);hemi.groundColor.copy(lightState.hemiGnd);hemi.intensity=lightState.hemiI;
+    scene.background.copy(lightState.bg);
+    brush.uniforms.todMode.value=lightState.mode;
+    brush.uniforms.todMix.value=lightState.mix;
+  }
   let width=0,height=0;
   function resize(moving) {
     const limit=low ? (moving?180000:1080000) : (moving?1550000:2450000);
@@ -703,8 +863,10 @@ function countyGraphics(canvas,terrain,cam) {
     }
     return factor;
   }
-  function draw(t,moving,plan,season='') {
-    brush.uniforms.climate.value=({spring:1,summer:2,autumn:3,winter:4})[season]||0;
+  function draw(t,moving,plan,season='',env) {
+    const curEnv=readEnv(season,env);
+    brush.uniforms.climate.value=({spring:1,summer:2,autumn:3,winter:4})[curEnv.season]||0;
+    applyTodLight(curEnv.tod,t,curEnv.still);
     const {x,z,a,p}=cam.view, unit=cam.scale();
     const factor=resize(moving);
     camera.right=innerWidth/(2*unit);
@@ -717,15 +879,37 @@ function countyGraphics(canvas,terrain,cam) {
     if(land.visible||town.visible)clip?.(camera,renderer.shadowMap.needsUpdate);
     if(town.visible)city(t,unit*factor);
     if(land.visible)wild(t,unit*factor);
+    if(countyArt){
+      countyArt.setFrustum(camera,renderer.shadowMap.needsUpdate);
+      countyArt.setLod(unit*factor<7?2:(low&&moving)||unit*factor<12?1:0);
+      const artSeason=curEnv.season||'autumn';
+      const envKey=curEnv.tod+'/'+curEnv.weather+'/'+artSeason;
+      if(envKey!==lastArtEnv){countyArt.setLighting(curEnv.tod,curEnv.weather,artSeason);lastArtEnv=envKey;}
+      countyArt.update(t,unit*factor,{still:curEnv.still});
+    }
+    if(scaffoldCtrl)scaffoldCtrl.update(curEnv.still?0:t);
     const rough=low&&moving&&!renderer.shadowMap.needsUpdate;
     for(const {block,fine,rough:count} of groups)block.count=rough?count:fine;
-    street.visible=town.visible&&!rough;
-    travellers.visible=!!terrain.frontier&&!rough;
+    street.visible=(town.visible||(!!terrain.isV3&&hasLifeEntities))&&!rough;
+    travellers.visible=(!!terrain.frontier||(!!terrain.isV3&&hasWalkEntities))&&!rough;
     if(travellers.visible&&walk)walk(t);
     if(street.visible)life(t);
     ghostAt(plan);
     renderer.setRenderTarget(target);renderer.render(scene,camera);
     renderer.setRenderTarget(null);renderer.render(paper,lens);
   }
-  return {sync,draw,low,pick:(u,v)=>countyFrontierPick(T,terrain,camera,settlement,works,u,v)};
+  function pick(u,v){
+    if(typeof T.Raycaster==='function'&&(typeof life?.pickEntity==='function'||typeof walk?.pickEntity==='function')){
+      const ray=new T.Raycaster();
+      ray.setFromCamera(new T.Vector2(u*2/innerWidth-1,1-v*2/innerHeight),camera);
+      const hit=(street.visible&&life?.pickEntity?.(ray,camera,u,v))||(travellers.visible&&walk?.pickEntity?.(ray,camera,u,v));
+      if(hit){
+        const ex=Number.isFinite(hit.x)?Math.round(hit.x):Math.round(hit.entity?.x??0);
+        const ez=Number.isFinite(hit.z)?Math.round(hit.z):Math.round(hit.entity?.z??0);
+        return {x:ex,z:ez,entity:hit.entity??hit};
+      }
+    }
+    return countyFrontierPick(T,terrain,camera,settlement,works,u,v);
+  }
+  return {sync,draw,low,pick,countyArtStats:()=>countyArt?.stats?.()||null};
 }

@@ -8,9 +8,80 @@ function countyIllustration(canvas,terrain,cam) {
   const blue='#78a9a5', sides=[-1,1], tau=2*Math.PI
   const river=[],land=[],walkers=[],v3Tribs=[]
   let revision,marks,v3Ground=null,v3GroundRev=-1,v3Peaks=[]
-  let seed=37521, scale, rise, clock, detail, records, last='', animated=false
+  let seed=37521, scale, rise, clock=0, detail, records, last='', animated=false
+  let scaffolds=[], entities=null, clearedIds=[], tod='day', weather='', lanterns=[]
   const rand=()=>(seed=seed*16807%2147483647)/2147483647
   const pick=a=>a[Math.floor(rand()*a.length)]
+  const getArt=()=>globalThis.countyVariantArt||null
+  const getDraw2D=()=>globalThis.countyVariantArt?.draw2D||null
+  function variantOf(tool,x,z){
+    const fn=getArt()?.variantFor
+    if(typeof fn==='function')return fn(tool,x,z)
+    let h=Math.imul(Math.round(x*8)|0,374761393)^Math.imul(Math.round(z*8)|0,668265263)
+    h=Math.imul(h^(h>>>13),1274126177)>>>0
+    return ((h^(h>>>16))>>>0)%3
+  }
+  function hashIdx(n){
+    let h=Math.imul((n|0)+1,2654435761)>>>0
+    h=Math.imul(h^(h>>>15),2246822519)>>>0
+    return h>>>0
+  }
+  function caravanDir(c){
+    if(Number.isFinite(c.dx)||Number.isFinite(c.dz)){
+      const len=Math.hypot(c.dx||0,c.dz||0)
+      if(len>1e-4)return [(c.dx||0)/len,(c.dz||0)/len]
+    }
+    const rev=c.rerouted?-1:1
+    if(c.source==='industry'){
+      if(c.route===1)return [1,0]
+      if(c.route===2)return [0,1]
+      return [-1,0]
+    }
+    if(c.isPublic||c.route===1)return [0,-rev]
+    return [rev,0]
+  }
+  function sampleEntities(t){
+    const out=[]
+    if(!entities)return out
+    const ws=Array.isArray(entities.walkers)?entities.walkers:[]
+    for(let i=0;i<ws.length;i++){
+      const w=ws[i]
+      const hx=Number(w.homeX)||0,hz=Number(w.homeZ)||0
+      const wx=Number(w.workX)||hx,wz=Number(w.workZ)||hz
+      const dx=wx-hx,dz=wz-hz,dist=Math.hypot(dx,dz)
+      let ex=hx,ez=hz
+      if(dist>=0.2){
+        const phase=(hashIdx(i)%1000)/1000
+        const speed=0.72+(i%5)*0.08
+        const cycle=(((t*speed)/(dist*2)+phase)%1+1)%1
+        const u=cycle<0.5?cycle*2:(1-cycle)*2
+        ex=hx+dx*u;ez=hz+dz*u
+      }
+      out.push({x:ex,z:ez,entity:{kind:'walker',...w}})
+    }
+    const cs=Array.isArray(entities.caravans)?entities.caravans:[]
+    for(let i=0;i<cs.length;i++){
+      const c=cs[i]
+      const [dx,dz]=caravanDir(c)
+      const drift=t===0?0:Math.sin(t*0.18+i*1.1)*1.8
+      out.push({x:(Number(c.x)||0)+dx*drift,z:(Number(c.z)||0)+dz*drift,entity:{kind:'caravan',...c}})
+    }
+    return out
+  }
+  function pickEntity(x,z,radius=1.4){
+    const list=sampleEntities(clock||0)
+    let best=null,bestD=radius
+    for(let i=0;i<list.length;i++){
+      const p=list[i]
+      const d=Math.hypot(p.x-x,p.z-z)
+      if(d<=bestD){bestD=d;best=p}
+    }
+    return best?{x:best.x,z:best.z,entity:best.entity}:null
+  }
+  function noteLantern(pt,r=22){
+    if(tod==='day'||!pt)return
+    if(lanterns.length<96)lanterns.push({x:pt[0],y:pt[1],r})
+  }
   for(let i=0;i<26;i++){
     const offset=(rand()-.5)*2.92,distance=-16+1.78*i+rand()*1.1
     if(Math.abs(distance-20)>1.95)walkers.push({kind:'walker',x:offset,z:distance,w:.41,d:.41})
@@ -111,9 +182,12 @@ function countyIllustration(canvas,terrain,cam) {
 
   const compounds=new Set(['well','clinic','school','workshop','watch','granary','post','guild',
     'bazaar','academy','depot','court','inspect','customs','fort'])
-  function sync(items) {
+  function sync(items, meta) {
     last=''
     release()
+    scaffolds=Array.isArray(meta?.scaffolds)?meta.scaffolds:[]
+    entities=meta?.entities||null
+    clearedIds=Array.isArray(meta?.cleared)?meta.cleared:[]
     if(marks!==terrain.marks||revision!==terrain.revision)readTerrain()
     records=[...land,...(terrain.isV3?v3Peaks:peaks)]
     const grid=new Map(items.map(item=>[item.z*1000+item.x,item.tool]))
@@ -237,11 +311,26 @@ function countyIllustration(canvas,terrain,cam) {
       path(corners(p,w,d),blue,item.tool?null:'#957853',Math.max(.8,.08*scale))
       line(p(-.7*w,0),p(.7*w,0),'#fdf8d8a8',Math.max(.55,scale*.025))
     }else if(kind==='field'||kind==='farm'){
-      path(corners(p,w,d),pick(['#afb36e','#a2ae73','#9caf76','#d4b776']), '#9d855c',.7)
+      const fv=variantOf('farm',item.x,item.z)
+      const fColors=terrain.isV3||item.tool==='farm'?['#d4b776','#a2ae73','#9caf76']:['#afb36e','#a2ae73','#9caf76','#d4b776']
+      path(corners(p,w,d),terrain.isV3||item.tool==='farm'?fColors[fv]:pick(fColors), '#9d855c',.7)
       const n=Math.max(4,Math.floor(d*5.6))
       for(let j=0;j<n;j++){
         const z=((j+.5)/n*2-1)*d
         line(p(-w+.11,z),p(w-.11,z),j%2?'#78825189':'#716a4782',Math.max(.6,.09*scale))
+      }
+      if(detail&&item.tool==='farm'){
+        if(fv===0){
+          line(p(0,0),p(0,0,.78),wood,stroke(.06))
+          line(p(-.32,0,.58),p(.32,0,.58),wood,stroke(.05))
+          spot(p(0,0,.84),scale*.16,scale*.08,'#d1ab60')
+        }else if(fv===1){
+          path([p(-w*.92,d*.74),p(w*.92,d*.74),p(w*.92,d*.92),p(-w*.92,d*.92)],blue,'#6c8680',.5)
+          line(p(-.2,d*.83),p(.2,d*.83,.32),wood,stroke(.06))
+        }else{
+          path(corners(shift(p,w*.58,0),.32,.46,.52),'#be9554',wood,.6)
+          for(let j=-1;j<=0;j++)spot(p(j*.65,0,.22),scale*.15,scale*.18,'#7d925b')
+        }
       }
     }else if(kind==='pasture'){
       path(corners(p,w,d),'#c6bd7a','#876448',Math.max(.8,.1*scale))
@@ -273,15 +362,23 @@ function countyIllustration(canvas,terrain,cam) {
 
   let season=''
   const leaves={spring:['#9fa856bd','#99af67de','#b8c57eff','#d1c56eb5'],summer:['#496749c7','#668459cd','#85985bd6','#a4aa57ce'],autumn:['#a14926cd','#c06a26ca','#d9912ad5','#e3ac43d1'],winter:['#726c5a99','#9698929a','#d2d1bcc7','#e4e5dbdf']}
-  function tree(p,s){
+  const treeSpecies=[
+    ['#c78331b8','#e0a13ac9','#eebb5db9','#f5c65cb8'],
+    ['#72866ab8','#8da17bc9','#7e9270b9','#9fa981b8'],
+    ['#9f614cb8','#8e5441c9','#b17155b9','#7f684eb8']
+  ]
+  function tree(p,s,item){
+    const tv=item&&(terrain.isV3||item.tool==='tree')?variantOf('tree',item.x,item.z):-1
     const yellow=rand()>.42
-    const tones=leaves[season]||(yellow?['#c78331b8','#e0a13ac9','#eebb5db9','#f5c65cb8']:['#798062ac','#99a171bf','#ada977b3','#c9c386b4'])
+    const tones=leaves[season]||(tv>=0?treeSpecies[tv]:(yellow?['#c78331b8','#e0a13ac9','#eebb5db9','#f5c65cb8']:['#798062ac','#99a171bf','#ada977b3','#c9c386b4']))
+    const hMul=tv===2?0.72:1
     spot(p(0,0),scale*s*1.11,scale*s*.48,shadow)
-    line(p(0,0),p(.049,.024,s*2.39),wood,Math.max(.72,.122*s*scale))
+    line(p(0,0),p(.049,.024,s*2.39*hMul),wood,Math.max(.72,.122*s*scale))
     for(let j=0;j<8;j++){
-      const a=2.39*j,x=s*.79*Math.sin(a),z=s*.76*Math.cos(a),h=s*(1.83+1.58*rand())
+      const a=2.39*j,x=s*.79*Math.sin(a),z=s*.76*Math.cos(a),h=s*(1.83+1.58*rand())*hMul
       const tip=p(x,z,h)
-      line(p(0,0,1.16*s),tip,wood,Math.max(.57,.045*scale*s))
+      line(p(0,0,1.16*s*hMul),tip,wood,Math.max(.57,.045*scale*s))
+      if(tv===1)line(tip,p(x*1.08,z*1.08,Math.max(.4*s,h-1.05*s)),'#72866a90',Math.max(.5,.038*scale*s))
       spot(tip,.47*scale*s,.51*scale*s,pick(tones))
       if(detail){
         const branchSeed=seed
@@ -318,6 +415,7 @@ function countyIllustration(canvas,terrain,cam) {
   const faceRect=(f,x,y,w,h)=>[f(x-w,y),f(x+w,y),f(x+w,y+h),f(x-w,y+h)]
   function lantern(f,x,h,r=.14) {
     const pos=f(x,h)
+    noteLantern(pos,Math.max(18,r*scale*9))
     line(f(x,h+r*2.72),f(x,h-r*1.72),wood,Math.max(.62,r*scale*.18))
     spot(pos,scale*r*.85,scale*r,red)
     if(!detail)return
@@ -470,9 +568,10 @@ function countyIllustration(canvas,terrain,cam) {
     path(crest.map(pt=>lift(pt,.055)),null,'#998575',weight*.94)
   }
 
-  function storefront(p,w,d,front,label,upper,privateShop){
+  function storefront(p,w,d,front,label,upper,privateShop,shopVariant){
     const f=(x,y)=>p(x,d*front*.988,y), r=w*.764
-    const cloth=privateShop?'#b7603e':pick(['#527576','#66888a','#a96a4f','#ae884e'])
+    const awningDyes=['#527576','#a9523b','#ae884e']
+    const cloth=privateShop?'#b7603e':(shopVariant>=0?awningDyes[shopVariant%3]:pick(['#527576','#66888a','#a96a4f','#ae884e']))
     const top=(x,t)=>p(x* r,front*d*(.664+.33*t),1.417-.26*t-.054*Math.sin(t*Math.PI))
     if(detail){
       const counter=(x,z,y)=>p(x,front*d*.877+z,y)
@@ -731,13 +830,30 @@ function countyIllustration(canvas,terrain,cam) {
       const f=(x,y)=>p(x,1.318,y)
       houseDoor(f,vacant,1.45)
       if(vacant||!detail)return
-      line(f(-1.13,.667),f(-.43,.667),wood,stroke(.048))
-      for(const k of sides){
-        const x=-.772+k*.119,u=-.772+k*.276
-        line(f(u,0),f(u,.704),wood,stroke(.037))
-        path(faceRect(f,x,.258,.103,.41),k<0?teal:gold)
-        line(f(x-.103,.311),f(x+.103,.311),'#f5dbac',stroke(.029))
-        spot(f(.924+k*.133,.167),scale*.113,scale*.137,'#995839')
+      const hv=variantOf('house',item.x,item.z)
+      if(hv===1){
+        for(const u of [.56,1.08])line(f(u,0),f(u,.62),wood,stroke(.037))
+        line(f(.52,.62),f(1.12,.62),wood,stroke(.045))
+        for(let j=0;j<3;j++)line(f(.62,.14+j*.13),f(1.02,.14+j*.13),j%2?wood:'#a67449',stroke(.065))
+        spot(f(-.82,.16),scale*.12,scale*.14,'#995839')
+      }else if(hv===2){
+        for(let j=0;j<3;j++){
+          const bx=-1.04+j*.14
+          line(f(bx,0),f(bx+(j-1)*.04,.78+j*.12),'#72866a',stroke(.036))
+          spot(f(bx+(j-1)*.04,.84+j*.12),scale*.12,scale*.09,'#8da17b')
+        }
+        line(f(.84,0),f(.84,.24),'#9b8e7e',stroke(.09))
+        spot(f(.84,.26),scale*.22,scale*.07,'#c9b498')
+        spot(f(.84,.34),scale*.06,scale*.05,'#4e7e7a')
+      }else{
+        line(f(-1.13,.667),f(-.43,.667),wood,stroke(.048))
+        for(const k of sides){
+          const x=-.772+k*.119,u=-.772+k*.276
+          line(f(u,0),f(u,.704),wood,stroke(.037))
+          path(faceRect(f,x,.258,.103,.41),k<0?teal:gold)
+          line(f(x-.103,.311),f(x+.103,.311),'#f5dbac',stroke(.029))
+          spot(f(.924+k*.133,.167),scale*.113,scale*.137,'#995839')
+        }
       }
     })
   }
@@ -1230,7 +1346,7 @@ function countyIllustration(canvas,terrain,cam) {
     if(detail)for(const i of [-.86,.927])line(beam(i,-.869),beam(i,.818),'#eed1a472',stroke(.024))
   }
   function defence(item,p,w,d){
-    const {stage,label}=item,gate=item.kind==='gate',k=near(p)
+    const {label}=item,stage=item.wallStage??item.stage,gate=item.kind==='gate',k=near(p)
     const brick=stage===3, height=brick?2.931:2.067
     const f=(x,y)=>p(x,(stage===1?.088:d)*k,y)
     const pier=1.615
@@ -1368,11 +1484,20 @@ function countyIllustration(canvas,terrain,cam) {
   function settlement(item,p,w,d){
     const {kind}=item
     if(kind==='wall'||kind==='gate')return defence(item,p,w,d)
-    if(kind==='tree')return tree(p,.655)
+    if(kind==='tree')return tree(p,.655,item)
     if(kind==='rock')return stones(p)
     if(kind==='hill')return hill(p,Math.max(w,d),.9)
     if(kind==='cliff')return cliffRock(p,w,d)
-    if(kind==='beacon')return beacon(p,w,d)
+    if(kind==='beacon'){
+      const d2=getDraw2D()
+      if(terrain.isV3&&d2?.drawBeacon){
+        noteLantern(p(0,0,3.2),Math.max(20,scale*1.9))
+        d2.drawBeacon(ctx,p(0,0),Math.max(.55,scale*.55),detail)
+        return
+      }
+      noteLantern(p(0,0,3.0),Math.max(20,scale*1.8))
+      return beacon(p,w,d)
+    }
     if(['house','shop','inn','temple','store','camp','mill'].includes(kind)||(kind==='yamen'&&item.label!=='里正草堂'))
       return structure(item,p,w,d,true)
     spot(p(.098,.062),scale*w*.92,scale*d*.514,'#b38b6030')
@@ -1393,6 +1518,37 @@ function countyIllustration(canvas,terrain,cam) {
   function structure(item,p,w,d,skipFront=false){
     const {kind,label=''}=item
     if(item.front&&!skipFront)return settlement(item,p,w,d)
+    if(kind==='scaffold'){
+      const d2=getDraw2D()
+      const pt=p(0,0)
+      if(d2?.drawScaffold){d2.drawScaffold(ctx,pt,item.w||3,item.d||3,item.progress??.5,scale);return}
+      const pw=Math.max(10,(item.w||3)*scale*.42),ph=Math.max(8,(item.d||3)*scale*.38)
+      path([[pt[0]-pw*.4,pt[1]],[pt[0]+pw*.4,pt[1]],[pt[0]+pw*.4,pt[1]-ph*(item.progress??.5)],[pt[0]-pw*.4,pt[1]-ph*(item.progress??.5)]],'#ca9862b8',wood,1)
+      for(const sx of [-pw*.5,0,pw*.5])line([pt[0]+sx,pt[1]],[pt[0]+sx,pt[1]-ph-4],wood,Math.max(1,scale*.08))
+      return
+    }
+    if(kind==='live-caravan'){
+      const d2=getDraw2D(),pt=p(0,0),cv=item.entity||item
+      const cKind=(cv.isPublic||cv.good==='粮')?'cart':'camel'
+      const cScale=Math.max(.55,Math.min(1.5,scale*.065))
+      const label=detail&&scale>11?(cv.firm||''):''
+      if(d2?.drawCamelCart){d2.drawCamelCart(ctx,pt[0],pt[1],cScale,cKind,label);return}
+      spot(pt,scale*.65,scale*.28,shadow)
+      path([[pt[0]-scale*.45,pt[1]-scale*.12],[pt[0]+scale*.45,pt[1]-scale*.12],[pt[0]+scale*.45,pt[1]-scale*.46],[pt[0]-scale*.45,pt[1]-scale*.46]],cKind==='cart'?'#7d553b':'#b48755',ink,.8)
+      return
+    }
+    if(kind==='live-walker'){
+      if(scale<4)return
+      const pt=p(0,0),ent=item.entity||item
+      const r=Math.max(1.2,Math.min(5.2,.14*scale))
+      const raw=ent.color
+      const body=typeof raw==='number'?'#'+raw.toString(16).padStart(6,'0'):(raw||'#74816d')
+      spot(pt,r*1.15,r*.46,shadow)
+      spot([pt[0],pt[1]-r*1.1],r*.72,r*.92,body)
+      spot([pt[0],pt[1]-r*2.25],r*.56,r*.6,'#d2a179')
+      spot([pt[0],pt[1]-r*2.65],r*.6,r*.35,ent.isFarmer?'#d8b376':ink)
+      return
+    }
     if(kind==='walker'){
       if(scale<10)return
       const [x,y]=p(0,0),r=(.115+.04*rand())*scale
@@ -1406,7 +1562,7 @@ function countyIllustration(canvas,terrain,cam) {
       spot([x,y-r*4.88],r*.89,r*.65,ink)
       return
     }
-    if(kind==='tree')return tree(p,Math.max(.61,Math.min(1.16,w*1.66)))
+    if(kind==='tree')return tree(p,Math.max(.61,Math.min(1.16,w*1.66)),item)
     if(kind==='hill')return hill(p,w,1.09)
     if(kind==='rock')return hill(p,w,.44)
     path(corners((u,v)=>p(u+.23,v+.16),w*1.04,d*1.04),shadow)
@@ -1451,9 +1607,41 @@ function countyIllustration(canvas,terrain,cam) {
     }
     const gate=kind==='gate'
     if(gate||kind==='wall'){
-      const h=item.tool?2.84:3.77
+      const wStage=item.wallStage??item.stage??(item.tool?2:2)
+      const isCorner=!!item.corner&&!gate
+      if(wStage===1){
+        const k=near(p),f=(x,y)=>p(x,.088*k,y)
+        const logs=(left,right)=>{
+          const n=Math.max(2,Math.round((right-left)/.24)),r=(right-left)/n
+          for(let i=0;i<n;i++){
+            const x=left+r*(i+.5),lh=1.32+rand()*.28
+            path([f(x-r*.5,0),f(x-r*.5,lh-.2),f(x,lh),f(x+r*.5,lh-.2),f(x+r*.5,0)],i%2?'#ac7446':'#985730',ink,stroke(.022))
+            if(detail)line(f(x-r*.25,.12),f(x-r*.25,lh-.24),'#e0ab6e99',stroke(.024))
+          }
+          for(const y of [.32,1.0])line(f(left,y),f(right,y),wood,stroke(.11))
+        }
+        if(!gate){
+          logs(-w,w)
+          if(isCorner){
+            block(p,.32,.32,0,1.95,'#855337')
+            line(p(0,0,1.95),p(0,0,2.35),wood,stroke(.06))
+          }
+          return
+        }
+        const pier=Math.min(w*.58,1.5)
+        logs(-w,-pier);logs(pier,w)
+        for(const i of sides)block(shift(p,(pier+.15)*i,0),.12,.14,0,2.1,'#855337')
+        line(f(-w,1.95),f(w,1.95),wood,stroke(.16))
+        thatch(p,Math.min(w*1.05,2.2),.62,2.05,.52)
+        plaque(f,label||'木栅门',1.82,.48)
+        return
+      }
+      const brick=wStage===3
+      const wallTone=brick?'#8c8982':clay
+      const wallTop=brick?'#aba394':'#e4bd8c'
+      const h=brick?(item.tool?3.2:3.95):(item.tool?2.84:3.77)
       const curtain=!gate&&!label.includes('楼')&&!item.tool
-      if(curtain){
+      if(curtain&&!brick){
         const k=p(0,1)[1]>p(0,-1)[1]?1:-1
         const f=(u,y)=>p(u,k*d,y)
         const width=w+.018
@@ -1469,7 +1657,22 @@ function countyIllustration(canvas,terrain,cam) {
             line(f(-width,i*.74+.51),f(width,i*.74+.51),'#f4dbac61',scale*.018)
         }
         for(const y of [.18,h-.05])line(f(-width,y),f(width,y),'#947158',Math.max(1,scale*.117))
-      }else block(p,w,d,0,h,clay)
+      }else if(brick&&!gate){
+        const k=near(p),f=(u,y)=>p(u,k*d,y)
+        block(p,w,d,0,h,wallTone)
+        path(faceRect(f,0,0,w,h),tint(f(0,h),f(0,0),'#a6a195','#6c6863'))
+        path(corners(p,w,d,h),wallTop)
+        if(detail){
+          const rows=[]
+          for(let j=0;j<8;j++){
+            const y=j*(h/8)
+            rows.push([f(-w,y),f(w,y)])
+            for(let x=-w+(j%2?.28:.56);x<w;x+=.56)rows.push([f(x,y),f(x,y+h/8)])
+          }
+          strokes(rows,'#463e375e',stroke(.016))
+        }
+        line(f(-w,.15),f(w,.15),'#564d48',stroke(.14))
+      }else block(p,w,d,0,h,wallTone)
       if(gate){
         const sign=p(0,1)[1]>p(0,-1)[1]?1:-1
         const r=w*.57
@@ -1479,7 +1682,7 @@ function countyIllustration(canvas,terrain,cam) {
           opening.push(p(-r*Math.cos(a),d*sign,h*(.424+.46*Math.sin(a))))
         }
         opening.push(p(r,d*sign))
-        path(opening,tint(p(0,d*sign,h*.84),p(0,d*sign),'#493931','#987356'),'#b79778',Math.max(1,.357*scale))
+        path(opening,tint(p(0,d*sign,h*.84),p(0,d*sign),'#493931','#987356'),brick?'#ccc1ae':'#b79778',Math.max(1,.357*scale))
         path(opening,null,ink,Math.max(.7,.041*scale))
         const f=(x,y)=>p(x,d*sign,y)
         if(detail){
@@ -1505,18 +1708,18 @@ function countyIllustration(canvas,terrain,cam) {
         }
         for(const k of sides){
           if(detail)for(let j=0;j<5;j++)
-            path(faceRect(f,k*(r+.096),h*.084*j,.105,h*.084),'#c6a587','#85614a',scale*.015)
+            path(faceRect(f,k*(r+.096),h*.084*j,.105,h*.084),brick?'#9a958d':'#c6a587','#85614a',scale*.015)
           lantern(f,w*.81*k,h*.605,.204)
         }
       }
       if(gate||label.includes('楼')){
-        block(p,w*.875,d*.71,h,1.46,'#d6ae7d',kind)
+        block(p,w*.875,d*.71,h,1.46,brick?'#c8b79f':'#d6ae7d',kind)
         if(gate){
           const front=near(p)
           plaque((x,y)=>p(x,d*front,y),label||'城门楼',h-.033,w*.39)
           for(const s of sides)lantern((x,y)=>p(x,d*.792*front,y),w*s*.69,h+.966,.151)
         }
-        roof(p,1.06*w,1.15*d,h+1.46,gate?1.36:1.07,kind)
+        roof(p,1.06*w,1.15*d,h+1.46,gate?1.36:1.07,kind,brick?slate:undefined)
         if(gate)for(const k of sides){
           const pole=k*(item.tool?w*.95:w+.753),z=near(p)*d*.37
           const flag=(a,b)=>p(pole+a*k,z,h+2.12+b)
@@ -1531,8 +1734,18 @@ function countyIllustration(canvas,terrain,cam) {
         for(let j=0;j<count;j++){
           const i=w*((j+.5)*2/count-1)
           const s=(a,b,y)=>p(i+a,b,y)
-          block(s,.314,.2,h,.51,'#e0b585')
-          line(s(-.34,0,h+.526),s(.34,0,h+.526),wood,Math.max(.95,.132*scale))
+          block(s,.314,.2,h,brick?.56:.51,brick?'#928e8a':'#e0b585')
+          if(brick&&detail)line(s(0,d*.2,h+.12),s(0,d*.2,h+.34),ink,stroke(.05))
+          line(s(-.34,0,h+(brick?.58:.526)),s(.34,0,h+(brick?.58:.526)),brick?'#554942':wood,Math.max(.95,.132*scale))
+        }
+        if(isCorner){
+          if(brick){
+            block(p,w*.95,d*.95,h,.82,'#88837c')
+            roof(p,w*1.12,d*1.12,h+.82,.58,'gate',slate)
+          }else{
+            block(p,w*.95,d*.95,h,.42,'#bf8e5c')
+            line(p(-w,0,h+.44),p(w,0,h+.44),wood,stroke(.1))
+          }
         }
       }
       return
@@ -1564,7 +1777,7 @@ function countyIllustration(canvas,terrain,cam) {
         for(const k of sides)lantern(f,k*w*.696,height-.47)
         plaque(f,label,height-.325,w*.5)
       }
-      if(shop)storefront(p,w,d,front,label||'商铺',floors===2,item.tool==='shop'&&item.private)
+      if(shop)storefront(p,w,d,front,label||'商铺',floors===2,item.tool==='shop'&&item.private,item.tool==='shop'||terrain.isV3?variantOf('shop',item.x,item.z):-1)
     }
     if(kind==='mill'){
       if(clock!==0)animated=true
@@ -1613,11 +1826,28 @@ function countyIllustration(canvas,terrain,cam) {
 
   function draw(seconds,moving,_plan,tintName){
     season=tintName||''
-    // 低配设备只在镜头、营造物或水纹变化时重画。
+    const root=document.documentElement
+    tod=root?.dataset?.tod||'day'
+    weather=root?.dataset?.weather||''
+    const d2=getDraw2D()
+    // 低配设备只在镜头、营造物、时辰、天气或水纹变化时重画。
     const {x,z,size,a,p}=cam.view
-    const signature=[terrain.revision,season,innerWidth,innerHeight,devicePixelRatio,x,z,size,a,p,moving,seconds===0].join('/')
+    const signature=[terrain.revision,season,tod,weather,scaffolds.length,innerWidth,innerHeight,devicePixelRatio,x,z,size,a,p,moving,seconds===0].join('/')
     if(signature===last&&(!animated||Math.floor(seconds*9)===Math.floor(clock*9)))return
-    const cache=signature===last&&animated&&!moving&&seconds!==0
+    const weatherMode=(!weather||weather==='clear')?(season==='winter'?'frost':'clear'):weather
+    const hasMovingWeather=weatherMode==='sand'||weatherMode==='flood'||weatherMode==='frost'
+    const liveEntities=sampleEntities(seconds)
+    scale=cam.scale()
+    let hasMovingCaravan=false
+    if(seconds!==0){
+      for(let i=0;i<liveEntities.length;i++){
+        const le=liveEntities[i]
+        if(le.entity.kind!=='caravan')continue
+        const [cu,cv]=cam.screen(le.x,le.z),pad=scale*3+24
+        if(cu>-pad&&cu<innerWidth+pad&&cv>-pad&&cv<innerHeight+pad){hasMovingCaravan=true;break}
+      }
+    }
+    const cache=signature===last&&animated&&!moving&&seconds!==0&&!hasMovingWeather&&!hasMovingCaravan&&tod==='day'
     if(!cache)release()
     last=signature
     const budget=moving?530000:2200000
@@ -1627,13 +1857,14 @@ function countyIllustration(canvas,terrain,cam) {
     ctx.setTransform(density,0,0,density,0,0)
     ctx.lineJoin=ctx.lineCap='round'
     clock=seconds
-    scale=cam.scale()
     detail=scale>15&&!moving
+    lanterns.length=0
     const origin=cam.screen(0,0),east=cam.screen(1,0),south=cam.screen(0,1)
     dx=east[0]-origin[0];dz=south[0]-origin[0]
     tx=east[1]-origin[1];tz=south[1]-origin[1]
     rise=origin[1]-cam.screen(0,0,1)[1]
-    ctx.fillStyle=tint([0,0],[innerWidth*.52,innerHeight],'#f2dfba','#e8c99c')
+    const bTint=terrain.isV3&&terrain.countyMap&&d2?.biomeTint?d2.biomeTint(terrain.countyMap.config?.biome,season||'autumn',tod):null
+    ctx.fillStyle=bTint?tint([0,0],[innerWidth*.52,innerHeight],bTint.paper,bTint.ground):tint([0,0],[innerWidth*.52,innerHeight],'#f2dfba','#e8c99c')
     ctx.fillRect(0,0,innerWidth,innerHeight)
     if(terrain.isV3&&v3Ground&&terrain.countyMap){
       const b=terrain.countyMap.bounds
@@ -1644,21 +1875,26 @@ function countyIllustration(canvas,terrain,cam) {
       ctx.lineWidth=Math.max(.25,1.2/Math.max(1,scale))
       ctx.strokeRect(-b.halfX-.5,-b.halfZ-.5,b.w,b.d)
       ctx.restore()
+      if(d2?.drawElevationBand)d2.drawElevationBand(ctx,cam,terrain.countyMap)
+      if(bTint?.wash){ctx.fillStyle=bTint.wash;ctx.fillRect(0,0,innerWidth,innerHeight)}
     }
-    // 水纹和磨轮之外的笔触静止，在城内近看无需周期性重画。
+    // 水纹、磨轮、动态天气与可见商队之外的笔触静止，在城内晴日近看无需周期性重画。
     if(seconds===0)animated=false
-    else if(terrain.isV3&&terrain.countyMap){
-      const layout=terrain.countyMap,bz=layout.bounds.halfZ??55
-      animated=false
-      for(let rz=-bz;rz<=bz;rz+=4){
-        const [u,v]=cam.screen(layout.riverX(rz),rz),pad=(layout.riverWidthAt(rz)+2)*scale
-        if(u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad){animated=true;break}
+    else{
+      let riverVisible=false
+      if(terrain.isV3&&terrain.countyMap){
+        const layout=terrain.countyMap,bz=layout.bounds.halfZ??55
+        for(let rz=-bz;rz<=bz;rz+=4){
+          const [u,v]=cam.screen(layout.riverX(rz),rz),pad=(layout.riverWidthAt(rz)+2)*scale
+          if(u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad){riverVisible=true;break}
+        }
+      }else{
+        riverVisible=river.some(m=>{
+          const [u,v]=cam.screen(m.x,m.z), pad=(m.w+1)*scale
+          return u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad
+        })
       }
-    }else{
-      animated=river.some(m=>{
-        const [u,v]=cam.screen(m.x,m.z), pad=(m.w+1)*scale
-        return u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad
-      })
+      animated=riverVisible||hasMovingWeather||hasMovingCaravan
     }
     water()
     if(layers)return composite()
@@ -1681,6 +1917,25 @@ function countyIllustration(canvas,terrain,cam) {
       drawable.push({item,flat,order:kind==='bridge'?1:0,
         point:local(item,angle),w:(swap?d:w)/2,d:(swap?w:d)/2,y:v})
     }
+    for(let i=0;i<scaffolds.length;i++){
+      const sc=scaffolds[i]
+      if(!sc)continue
+      const [u,v]=cam.screen(sc.x,sc.z)
+      const ext=((sc.w||3)+(sc.d||3))*scale*.5+28
+      if(u<-ext||u>innerWidth+ext||v<-ext||v>innerHeight+ext+rise*4)continue
+      const item={kind:'scaffold',x:sc.x,z:sc.z,w:sc.w||3,d:sc.d||3,progress:sc.progress??.5}
+      drawable.push({item,flat:false,order:0,point:local(item,0),w:item.w/2,d:item.d/2,y:v+.1})
+    }
+    for(let i=0;i<liveEntities.length;i++){
+      const le=liveEntities[i]
+      const isCaravan=le.entity.kind==='caravan'
+      if(!isCaravan&&scale<4)continue
+      const [u,v]=cam.screen(le.x,le.z)
+      const pad=isCaravan?scale*3+24:scale+12
+      if(u<-pad||u>innerWidth+pad||v<-pad||v>innerHeight+pad+rise*2)continue
+      const item={kind:isCaravan?'live-caravan':'live-walker',x:le.x,z:le.z,w:1,d:1,entity:le.entity}
+      drawable.push({item,flat:false,order:0,point:local(item,0),w:.5,d:.5,y:v+.05})
+    }
     drawable.sort((a,b)=>a.flat!==b.flat?(a.flat?-1:1):a.flat?a.order-b.order:a.y-b.y)
     for(const {item,flat,point,w,d} of drawable){
       seed=1+(Math.abs(Math.round(item.x*2471+item.z*4421))%2147483645)
@@ -1694,6 +1949,8 @@ function countyIllustration(canvas,terrain,cam) {
     ctx.fillStyle=tint([0,0],[0,innerHeight*.42],'#fff3d94a','#fff3d900')
     ctx.fillRect(0,0,innerWidth,innerHeight)
     if(layers)composite()
+    if(d2?.drawWeather)d2.drawWeather(ctx,innerWidth,innerHeight,weather||'clear',season||'autumn',seconds,seconds===0)
+    if(d2?.drawNightWash&&tod!=='day')d2.drawNightWash(ctx,innerWidth,innerHeight,tod,lanterns)
   }
-  return {sync,draw,release,low:true,flat:true,get animated(){return animated}}
+  return {sync,draw,release,pickEntity,low:true,flat:true,get animated(){return animated}}
 }
