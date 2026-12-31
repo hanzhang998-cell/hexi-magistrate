@@ -196,11 +196,66 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrai
         '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 6px">'+zRows+'</div>'+
       '</div>';
     }
+    let growthCard='';
+    if(s?.growth&&globalThis.ReignGrowth){
+      const RG=globalThis.ReignGrowth,gr=s.growth,stages=RG.stages;
+      const stageIdx=Math.max(0,Math.min(stages.length-1,Number.isInteger(gr.stage)?gr.stage:0));
+      const curStage=stages[stageIdx],nextStage=stages[stageIdx+1]||null;
+      const morph=typeof RG.evaluateMorphology==='function'?RG.evaluateMorphology(s,model):null;
+      const score=Number.isFinite(gr.score)?gr.score:(morph?.score??0);
+      const homesCount=s.homes||0;
+      const liveHint=morph&&morph.score!==score?'（现估 '+morph.score+'）':'';
+      const lots=s.privateWorks?.lots||[];
+      const privHouses=lots.filter(v=>v?.tool==='house').length;
+      const privShops=lots.filter(v=>v?.tool==='shop').length;
+      const strip=stages.map((st,i)=>{
+        const cur=i===stageIdx,met=i<stageIdx;
+        const bg=cur?'#304f44':met?'#44684f1a':'#fff8e699';
+        const fg=cur?'#fff3d4':met?'#235542':'#846246';
+        const bd=cur?'#304f44':met?'#6b886c80':'#b5946070';
+        return (i?'<span style="color:#9e8156;font-size:11px;flex:none">→</span>':'')+
+          '<span style="flex:1;min-width:68px;text-align:center;padding:4px 2px;font-size:12px;font-weight:'+(cur?700:600)+';letter-spacing:.05em;background:'+bg+';color:'+fg+';border:1px solid '+bd+'">'+st.name+'</span>';
+      }).join('');
+      const reqHtml=nextStage
+        ?'<div class="cb-line'+(score<nextStage.minScore?' short':'')+'" style="font-size:12px"><span>下阶「'+nextStage.name+'」评分</span><strong>'+score+' / '+nextStage.minScore+liveHint+'</strong></div>'+
+         '<div class="cb-line'+(homesCount<nextStage.minHomes?' short':'')+'" style="font-size:12px"><span>下阶户口</span><strong>'+homesCount+' / '+nextStage.minHomes+' 户</strong></div>'
+        :'<div class="cb-line" style="font-size:12px"><span>城貌</span><strong>已臻极盛（'+score+' 分）</strong></div>';
+      const countsHtml='<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 8px;font-size:12px;color:#5c4730">'+
+        '<span>累计民建 <b style="color:#2d493d">'+(gr.totalLots||0)+'</b></span>'+
+        '<span>民宅 <b style="color:#2d493d">'+privHouses+'</b></span>'+
+        '<span>商铺 <b style="color:#2d493d">'+privShops+'</b></span>'+
+        '<span>延巷 <b style="color:#2d493d">'+(gr.totalLanes||0)+'</b></span>'+
+        '<span>升层 <b style="color:#2d493d">'+(gr.totalUpgrades||0)+'</b></span>'+
+        '<span>关厢 <b style="color:#2d493d">'+(gr.totalSuburbs||0)+'</b></span>'+
+      '</div>';
+      const vh=gr.villageHealth||{};
+      const vOrder=['willow','bridge','spring','camp'];
+      const vKeys=[...vOrder.filter(k=>vh[k]),...Object.keys(vh).filter(k=>!vOrder.includes(k)&&vh[k])];
+      const vColor=st=>st==='兴旺'?'#235542':st==='平稳'?'#3d5447':st==='吃紧'?'#8c521f':'#953824';
+      const vHtml=vKeys.length
+        ?'<div style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px">'+vKeys.map(k=>{
+          const v=vh[k];
+          return '<span style="color:#3d3124;white-space:nowrap">'+v.name+' <b style="color:'+vColor(v.status)+'">'+(v.status||'—')+'</b>'+(Number.isFinite(v.score)?' '+v.score+'分':'')+'</span>';
+        }).join('')+'</div>'
+        :'<p style="font-size:12px;color:#684b30">待首月结后核计村落生计。</p>';
+      growthCard='<div class="cb-growth" style="grid-column:1/-1;margin-top:2px;padding:10px 13px;border:1px solid #b5946080;background:#fff8e6b8;display:flex;flex-direction:column;gap:8px">'+
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px">'+
+          '<strong style="font-size:15px;color:#304f44;letter-spacing:.08em">城貌演进 · '+curStage.name+'</strong>'+
+          '<span style="font-size:12px;color:#5c4730">评分 <b style="color:#304f44">'+score+'</b>'+liveHint+'　·　'+curStage.desc+'</span>'+
+        '</div>'+
+        '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">'+strip+'</div>'+
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 18px;padding-top:4px;border-top:1px solid #b5946050">'+
+          '<div><div style="font-size:12px;font-weight:700;color:#304f44;margin-bottom:3px">进阶要求</div>'+reqHtml+'</div>'+
+          '<div><div style="font-size:12px;font-weight:700;color:#304f44;margin-bottom:3px">自然演进累计</div>'+countsHtml+'</div>'+
+          '<div><div style="font-size:12px;font-weight:700;color:#304f44;margin-bottom:3px">村落生计</div>'+vHtml+'</div>'+
+        '</div>'+
+      '</div>';
+    }
     $('.cb-content').innerHTML='<div class="cb-map"><div class="cb-tiers">'+step+'</div>'+
       '<canvas width="1200" height="880" aria-label="现有城界与下一级城界"></canvas>'+
       '<p>青线为现城界'+(plan?'，朱色虚线为下级城界':'')+'。'+(s.frontier?'扩城增加用地和住房容量。筑墙请在地图上按 F 办理。':s.plan?'扩城增加用地与容量。按 F 可规划自由城垣与六坊。':'扩城保留旧城墙，基础营造仍可在全县选址。')+'</p></div>'+
       '<div class="cb-side cb-goals"><h3>'+l.name+'　'+city.dimensions(l)+' 格</h3>'+
-      '<p>全县容纳 '+ReignEconomy.capacity(s)+' 户。'+ReignEconomy.operations(s).summary+'</p>'+details+planCard+'</div>';
+      '<p>全县容纳 '+ReignEconomy.capacity(s)+' 户。'+ReignEconomy.operations(s).summary+'</p>'+details+planCard+'</div>'+growthCard;
     const chart=$('.cb-map canvas');
     atlas.full(chart);
     chart.onclick=null;

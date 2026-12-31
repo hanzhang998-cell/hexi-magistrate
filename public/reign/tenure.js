@@ -106,6 +106,14 @@
     return b.blocks.get(k)||(Math.abs(x)<=24&&Math.abs(z)<=20?county:wild);
   }
   function price(s,kind,x,z){
+    if(s.map&&s.growth&&root.ReignGrowth){
+      const b=bindings.get(s);
+      if(b){
+        const field=ReignGrowth.evaluateGrid(s,b.model,b.ground,b.bounds);
+        const lv=field.landValue(x,z);
+        return Math.max(1,prices[kind]+Math.min(6,Math.floor((lv||0)/3)));
+      }
+    }
     const city=ReignCity.level(s);
     const local=Math.abs(x)<=city.x&&Math.abs(z)<=city.z;
     const street=Math.abs(x)<=4||Math.abs(z)<=4;

@@ -70,6 +70,14 @@
         s.plan.appliedDefense=next;
       }
     }
+    function syncGrowth(){
+      if(!s.map||!root.ReignGrowth)return;
+      if(!s.growth)ReignGrowth.init(s);
+      const morph=ReignGrowth.evaluateMorphology(s,model,ground);
+      s.growth.stage=morph.stage;
+      s.growth.stageName=morph.name;
+      s.growth.score=morph.score;
+    }
     function census(){
       for(const key of Object.keys(costs))s.buildings[key]=0;
       for(const item of model.items())s.buildings[item.tool]++;
@@ -105,6 +113,7 @@
       syncPlanDefense();
     }
     for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
+    if(mapCfg&&root.ReignGrowth)syncGrowth();
     log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
     if(frontier)log(FrontierMap.sites[frontier.site].name+' · 图号 '+frontier.seed+'。尚无城垣，可清理残垣、筹建木栅寨。');
     if(mapCfg)log(mapLayout.biome.name+'（'+mapLayout.bounds.name+'）· 图号 '+mapCfg.seed+(mapCfg.walled?' · 初立城郭。':' · 尚无城垣，可自由筑墙或兴坊。'));
@@ -151,6 +160,25 @@
           const start=balance();
           renovated=ReignBorough.daily(s,model,ground,log,census);
           settle(start,'官宅收租');
+          if(s.map&&root.ReignGrowth&&s.day%30===0){
+            if(!s.growth)ReignGrowth.init(s);
+            const grown=ReignGrowth.month(s,model,ground,log,census);
+            if(grown){
+              const grownChanged=!!(grown.builtLots?.length||grown.lanesAdded||grown.upgraded?.length||grown.suburbsAdded?.length);
+              if(grownChanged){
+                census();
+                if(s.plan&&root.ReignPlan){ReignPlan.sync(s,model,ground);syncPlanDefense();}
+                if(s.borough)s.borough.revision=(s.borough.revision||0)+1;
+                s.growth.rev=(s.growth.rev||0)+1;
+              }
+              if(grown.morphology){
+                s.growth.stage=grown.morphology.stage;
+                s.growth.stageName=grown.morphology.name;
+                s.growth.score=grown.morphology.score;
+              }
+              if(grown.stageChanged||grown.upgraded?.length)renovated=true;
+            }
+          }
           if(s.regions?.fund&&s.day%30===0){
             const before=balance();
             ReignRegions.distribute(s,log);
@@ -307,6 +335,7 @@
         if(c){s.petitions.splice(s.petitions.indexOf(c),1);s.reply=s.turn+12;log('卸州印，未结截水案移交新任知州。')}
       }
       ReignEconomy.irrigate(s);
+      if(s.growth&&root.ReignGrowth&&(subject==='build'||subject==='city'||subject==='plan'||subject==='living'))syncGrowth();
       settle(b,label);
       journal.push([ticks,subject,subject==='build'?id.map(({tool,x,z,rotation,method},i)=>
         i===0&&s.tenure&&method&&method!=='fair'?{tool,x,z,rotation,method}:{tool,x,z,rotation}):id]);

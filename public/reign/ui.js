@@ -42,6 +42,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
   const posted=()=>s.petitions[0];
   const rank=()=>ReignCareer.titles[s.rank];
   const date=()=>Reign.date(s.year,s.day);
+  const growthName=st=>st?.growth?(st.growth.stageName||globalThis.ReignGrowth?.stages?.[st.growth.stage]?.name||''):'';
   const readSlot=(slot,prefix=key)=>{try{return window.hexiFiles?window.hexiFiles.read(prefix+slot):localStorage.getItem(prefix+slot)}catch{return null}};
   function save(slot='auto'){
     try{
@@ -179,12 +180,13 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
     display(memory);
     const past=memory.s;
     const place=past.map?(globalThis.CountyMap?.biomeById[past.map.biome]?.name||past.map.biome):'';
+    const pastStage=growthName(past);
     document.body.classList.add('recalling');
     $('#rewind').hidden=false;
     $('#rewind').innerHTML='<div>'+btn('past','‹ 上年','',index===0?'disabled':'')+
       '<strong>'+(index?'第 '+past.year+' 年末':'上任之初')+'</strong>'+
       btn('later','次年 ›','',index===years.length-1?'disabled':'')+btn('present','回到当下')+
-      '</div><small>旧影 · '+past.homes+' 户　自建 '+(model.items().length-(past.privateWorks?.lots.length||0))+' 处'+(past.living?'　民建 '+past.privateWorks.lots.length+' 处':'')+'　'+ReignCity.level(past).name+(place?' · '+place:'')+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
+      '</div><small>旧影 · '+past.homes+' 户　自建 '+(model.items().length-(past.privateWorks?.lots.length||0))+' 处'+(past.living?'　民建 '+past.privateWorks.lots.length+' 处':'')+'　'+ReignCity.level(past).name+(place?' · '+place:'')+(pastStage?' · '+pastStage:'')+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
   }
   function present(){
     memory=null;
@@ -305,7 +307,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
   function paint(){
     if(!s)return;
     frontier.update(s);ReignSeason.sync(s);
-    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===normal?s.homes+' 户':key===expanded?'六曹试局':key===trial?'试局':key===county?'民生试局':'街坊试局');
+    const stageLabel=growthName(s)||ReignCity.level(s).name;
+    $('#hud header span').textContent=rank()+' · '+stageLabel+' · '+(key===normal?s.homes+' 户':key===expanded?'六曹试局':key===trial?'试局':key===county?'民生试局':'街坊试局');
     const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','housing'],['粮价',s.price.toFixed(2),'','economy']];
     $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
     const [id,title,desc,where]=task();
@@ -498,18 +501,21 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
   function advance(count){
     if(ReignDomains.locked(s))return domains.open('border');
     if(s.review||s.ending)return show('career');
-    const stage=s.frontier?.stage,planProj=s.plan?.project,revision=s.borough?.revision,work=s.borough?.project;
+    const stage=s.frontier?.stage,planProj=s.plan?.project,revision=s.borough?.revision,work=s.borough?.project,growthStage=s.growth?.stage;
     const {paused}=game.advance(count,true,save);
     const finished=s.frontier&&s.frontier.stage!==stage;
     const planFinished=!!(planProj&&!s.plan?.project);
-    if(finished||planFinished||revision!==s.borough?.revision)display(game);
+    const growthChanged=growthStage!==s.growth?.stage;
+    const growthPromoted=s.growth&&Number.isFinite(growthStage)&&s.growth.stage>growthStage;
+    if(finished||planFinished||revision!==s.borough?.revision||growthChanged)display(game);
     if(paused)speed=0;
     save();paint();
     if(s.review)show('career');
     else if(work&&!s.borough.project)notify(ReignBorough.levels[work.level].name+'落成 · 按 H 查看宅院');
     else if(finished||planFinished)notify(s.log.at(-1).text);
-    else if(paused&&posted())show('desk');
-    else if(paused&&['divide','balance'].includes(s.water.status))show('water');
+    else if(paused&&posted()){if(growthPromoted)notify('城貌进阶 · 已晋为「'+(growthName(s)||s.growth.stage)+'」');show('desk');}
+    else if(paused&&['divide','balance'].includes(s.water.status)){if(growthPromoted)notify('城貌进阶 · 已晋为「'+(growthName(s)||s.growth.stage)+'」');show('water');}
+    else if(growthPromoted)notify('城貌进阶 · 已晋为「'+(growthName(s)||s.growth.stage)+'」');
     else if(paused)notify(notice());
   }
   function dispatch(command){
