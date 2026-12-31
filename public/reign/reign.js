@@ -24,8 +24,28 @@
     const mapCfg=isV3?CountyMap.normalizeConfig(selection):null;
     const mapLayout=mapCfg?CountyMap.generate(mapCfg):null;
     const frontier=!isV3&&selection!==null?ReignFrontier.init(scenario,selection):null;
-    const ground=mapLayout?Object.assign((x,z)=>mapLayout.at(x,z)?.kind||null,{
-      isV3:true,bounds:mapLayout.bounds,mapLayout,heightAt:mapLayout.heightAt,tierAt:mapLayout.tierAt,slopeOk:mapLayout.slopeOk,parts:mapLayout.marks
+    let activePlan=null;
+    let clearedCacheLen=-1,clearedCacheSet=null;
+    function isCleared(id){
+      if(!id||!activePlan?.cleared?.length)return false;
+      if(activePlan.cleared.length!==clearedCacheLen){
+        clearedCacheLen=activePlan.cleared.length;
+        clearedCacheSet=new Set(activePlan.cleared);
+      }
+      return clearedCacheSet.has(id);
+    }
+    function markFootprint(item,visit){
+      const w=item.w||1,d=item.d||1;
+      const x0=Math.round(item.x-(w-1)/2),z0=Math.round(item.z-(d-1)/2);
+      for(let z=z0;z<z0+d;z++)for(let x=x0;x<x0+w;x++)visit(x,z);
+    }
+    const ground=mapLayout?Object.assign((x,z)=>{
+      const entry=mapLayout.at(x,z);
+      if(!entry)return null;
+      if(isCleared(entry.id))return null;
+      return entry.kind||null;
+    },{
+      isV3:true,bounds:mapLayout.bounds,mapLayout,heightAt:mapLayout.heightAt,tierAt:mapLayout.tierAt,slopeOk:mapLayout.slopeOk,parts:mapLayout.marks,revision:0
     }):frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt;
     const model=CountyBuild.create(ground);
     const [, ,privateMoney,influence,bonus]=origins[origin];
@@ -41,6 +61,15 @@
     }
     const journal=[];
     let ticks=0;
+    function syncPlanDefense(){
+      if(!s.plan||!root.ReignPlan)return;
+      const next=ReignPlan.defenseBonus(s);
+      const prev=s.plan.appliedDefense||0;
+      if(next!==prev){
+        s.defense=Math.max(0,Math.min(100,s.defense+next-prev));
+        s.plan.appliedDefense=next;
+      }
+    }
     function census(){
       for(const key of Object.keys(costs))s.buildings[key]=0;
       for(const item of model.items())s.buildings[item.tool]++;
@@ -62,6 +91,19 @@
     census();
     // 跨县限水须在首轮灌溉之前存在。
     ReignCity.init(s);ReignAffairs.init(s);
+    if(mapCfg&&root.ReignPlan){
+      ReignPlan.init(s,mapLayout.bounds);
+      activePlan=s.plan;
+      if(mapCfg.walled){
+        for(const m of mapLayout.marks){
+          if(m.kind!=='wall'&&m.kind!=='gate')continue;
+          const st=Number.isFinite(m.stage)?m.stage:2;
+          markFootprint(m,(x,z)=>{s.plan.wallLevels[ReignPlan.key(x,z)]=st;});
+        }
+      }
+      ReignPlan.sync(s,model,ground);
+      syncPlanDefense();
+    }
     for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
     log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
     if(frontier)log(FrontierMap.sites[frontier.site].name+' · 图号 '+frontier.seed+'。尚无城垣，可清理残垣、筹建木栅寨。');
@@ -119,11 +161,13 @@
       }
       const finished=frontier&&ReignFrontier.daily(s,log);
       if(s.tenure&&finished)ReignCivic.sync(s,model,ground);
+      const planDone=s.plan&&root.ReignPlan&&ReignPlan.daily(s,model,ground,log);
+      if(planDone){census();syncPlanDefense();if(s.tenure)ReignCivic.sync(s,model,ground);}
       ReignEconomy.irrigate(s);
       if(s.domains)ReignDomains.report(s);
       ticks++;
       if(s.review)return true;
-      const pause=s.domains?.alert===s.turn||renovated||!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
+      const pause=s.domains?.alert===s.turn||renovated||!!finished||!!planDone||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
         reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
       s.turn++;s.day++;
       return pause;
@@ -173,10 +217,41 @@
         }
         if(!ReignCivic.pay(s,q.items,q.land,log))return false;
       }
+      const erasedWalls=[];
+      if(s.plan&&root.ReignPlan&&q.tool==='erase'){
+        for(const {x,z} of q.items){
+          const target=model.at(x,z);
+          if(target&&(target.tool==='wall'||target.tool==='gate'))erasedWalls.push(target);
+        }
+      }
       for(const {tool,x,z,rotation} of q.items){
         if(!model.apply(model.plan(tool,x,z,rotation))){model.restore(before);return false}
       }
       census();
+      if(s.plan&&root.ReignPlan){
+        if(q.tool==='wall'||q.tool==='gate'){
+          const def=CountyBuild.tools[q.tool];
+          for(const {x,z,rotation} of q.items){
+            const rot=rotation%2===1;
+            markFootprint({x,z,w:rot?def.d:def.w,d:rot?def.w:def.d},(cx,cz)=>{
+              const k=ReignPlan.key(cx,cz);
+              if(!Object.hasOwn(s.plan.wallLevels,k))s.plan.wallLevels[k]=1;
+            });
+          }
+        }else if(q.tool==='erase'&&erasedWalls.length){
+          for(const target of erasedWalls){
+            markFootprint(target,(cx,cz)=>{
+              const rem=model.at(cx,cz);
+              if(!rem||rem.tool!=='wall'&&rem.tool!=='gate'){
+                const gk=ground(cx,cz);
+                if(gk!=='wall'&&gk!=='gate')delete s.plan.wallLevels[ReignPlan.key(cx,cz)];
+              }
+            });
+          }
+        }
+        ReignPlan.sync(s,model,ground);
+        syncPlanDefense();
+      }
       ReignEconomy.reconcile(s);
       s.money-=q.works??q.money;
       log('营造 · '+CountyBuild.tools[q.tool].name+' × '+plans.length+'，用银 '+q.money+' 两。');
@@ -195,6 +270,16 @@
       }else if(subject==='build'){
         if(!construct(id))return false;
         label='营造 · '+CountyBuild.tools[id[0].tool].name;
+      }else if(subject==='plan'){
+        if(!s.plan||!root.ReignPlan||!(label=ReignPlan.act(s,id,model,ground,log)))return false;
+        if(id.startsWith('clear:')){
+          clearedCacheLen=-1;
+          ground.revision=(ground.revision||0)+1;
+          ground.parts=mapLayout.marks.filter(m=>!isCleared(m.id));
+        }
+        census();
+        ReignPlan.sync(s,model,ground);
+        syncPlanDefense();
       }else if(subject==='frontier'){
         if(!frontier||!(label=ReignFrontier.act(s,model,id,log)))return false;
         if(id.startsWith('clear:'))ReignFrontier.recount(frontier,model);
@@ -256,6 +341,7 @@
     const x=JSON.parse(json);
     if(!['hexi-reign-1','hexi-reign-2','hexi-reign-3'].includes(x?.version)||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
        typeof x.scenario!=='string'||typeof x.origin!=='string')throw Error('任职档无效');
+    if(x.version==='hexi-reign-3'&&!root.CountyMap)throw Error('缺少全县舆图生成器');
     const selection=x.version==='hexi-reign-3'?{mapVersion:3,...x.map}:x.version==='hexi-reign-2'?{seed:x.seed,site:x.site}:null;
     const game=start(x.scenario,x.origin,terrainAt,selection);
     let at=0;

@@ -1,5 +1,5 @@
 'use strict';
-function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
+function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,startZoneBrush}){
   const $=s=>document.querySelector(s);
   const fields=reignFields(terrain,cam,$('#overlay'));
   const normal='hexi.reign.v1.',trial=normal+'city.',quarter=normal+'borough.',county=normal+'civic.',expanded=normal+'domains.';
@@ -30,7 +30,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   $('#desks [data-reign=domains]').title='城乡家计、水土、产业、司法、朝局与军政（G）';
   const frontier=frontierDesk({terrain,cam,model,ui,modal,folio,change,game:()=>game,
     start:(story,origin,selection)=>setWorld(Reign.campaign(story,origin,terrain.kind,selection,difficulty())),
-    fly,pause:()=>{speed=0;paint()},endBuild,advance});
+    fly,pause:()=>{speed=0;paint()},endBuild,advance,beginBuild,startZoneBrush});
   const housing=boroughDesk({game:()=>game,modal,folio,fly,cam,change,advance,beginBuild,endBuild,plan,
     pause:()=>{speed=0;paint()},fields:()=>show('fields'),civic:(...args)=>civic.open(...args)});
   const civic=civicDesk({game:()=>game,modal,folio,fly,cam,change,advance,endBuild,plan,
@@ -445,7 +445,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(s&&ReignDomains.locked(s)){domains.open('border');return true}
     if(s?.living&&item&&housing.inspect(item))return true;
     if(!s||!place)return false;
-    if(s.frontier&&frontier.inspect(place))return true;
+    if((s.frontier||s.plan)&&frontier.inspect(place))return true;
     const n=fields.find(place);
     if(n){show('field',n);return true}
     const id={mill:'water',canal:'water',store:'economy',shop:'economy',stall:'economy',yamen:'desk',barracks:'office'}[place.kind];
@@ -453,6 +453,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     return false;
   }
   function change(module,id){
+    if(!game)return false;
     const last=s.log.at(-1),year=s.year;
     if(!game.act(module,id))return notify('本次未能执行，请复核条件');
     save();
@@ -465,6 +466,11 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       if(module==='living'||module==='civic')display(game);
       paint();
       return true;
+    }
+    if(module==='plan'){
+      display(game);paint();
+      if(typeof id==='string'&&(id.startsWith('autoWall:')||id.startsWith('upgrade:')))folio.close();
+      notify(s.log.at(-1).text);return true;
     }
     if(module==='build'||module==='frontier'){
       display(game);folio.close();paint();
@@ -492,15 +498,16 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   function advance(count){
     if(ReignDomains.locked(s))return domains.open('border');
     if(s.review||s.ending)return show('career');
-    const stage=s.frontier?.stage,revision=s.borough?.revision,work=s.borough?.project;
+    const stage=s.frontier?.stage,planProj=s.plan?.project,revision=s.borough?.revision,work=s.borough?.project;
     const {paused}=game.advance(count,true,save);
     const finished=s.frontier&&s.frontier.stage!==stage;
-    if(finished||revision!==s.borough?.revision)display(game);
+    const planFinished=!!(planProj&&!s.plan?.project);
+    if(finished||planFinished||revision!==s.borough?.revision)display(game);
     if(paused)speed=0;
     save();paint();
     if(s.review)show('career');
     else if(work&&!s.borough.project)notify(ReignBorough.levels[work.level].name+'落成 · 按 H 查看宅院');
-    else if(finished)notify(s.log.at(-1).text);
+    else if(finished||planFinished)notify(s.log.at(-1).text);
     else if(paused&&posted())show('desk');
     else if(paused&&['divide','balance'].includes(s.water.status))show('water');
     else if(paused)notify(notice());
@@ -595,10 +602,10 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(e.code==='KeyL'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat){
       e.preventDefault();civic.open();return;
     }
-    if(e.code==='KeyF'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&s.frontier){
+    if(e.code==='KeyF'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&(s.frontier||s.plan)){
       e.preventDefault();frontier.open();return;
     }
-    if(e.key==='Escape'&&building&&!ui.tool)endBuild();
+    if(e.key==='Escape'&&building&&!ui.tool&&!ui.zoneBrush)endBuild();
     if(!building&&e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){
       e.preventDefault();dispatch('pause');
     }
@@ -611,7 +618,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(elapsed>=20000){const days=Math.floor(elapsed/20000);elapsed%=20000;advance(days)}
   },120);
   startup();
-  return {inspect,plan,beginBuild,effects,get state(){return s},get displayState(){return memory?.s||s},
+  return {inspect,plan,beginBuild,act:change,effects,get state(){return s},get displayState(){return memory?.s||s},
     estimate:plans=>game.quote(plans),lookup:(x,z)=>!memory&&s&&(ReignDomains.locked(s)?(domains.open('border'),true):civic.open('land',{x,z})),
     extend:id=>change('city',id),drawRoute:frontier.drawRoute,draw:()=>{
     if(!s)return;

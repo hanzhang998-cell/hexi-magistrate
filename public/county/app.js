@@ -11,7 +11,7 @@ function openCounty(){
   const {model}=work;
   let reign,book;
   const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly,primary.low);
-  const ui={tool:'',rotation:0,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
+  const ui={tool:'',rotation:0,zoneBrush:'',zoneDrag:null,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
     pick:(u,v)=>graphics.pick?.(u,v),blocked:()=>folio.open};
   const controls=countyControls(canvas,cam,ui);
   const {tools}=CountyBuild;
@@ -99,12 +99,96 @@ function openCounty(){
   openMap.id='mobileMap';openMap.onclick=showAtlas;
   $('#palette').append(openMap);
   countyIcons();
+  let zonePointerId=null;
+  function endZoneBrush(silent=false){
+    if(!ui.zoneBrush&&!ui.zoneDrag)return;
+    ui.zoneBrush='';ui.zoneDrag=null;zonePointerId=null;
+    canvas.style.cursor='';
+    if(!silent)notify('已退出划区');
+    dirty();
+  }
+  function startZoneBrush(zoneId){
+    const RP=globalThis.ReignPlan;
+    if(zoneId!=='clear'&&!(RP&&Object.hasOwn(RP.zones,zoneId)))return;
+    if(!reign&&!terrain.isV3){notify('请先切换至全县舆图后再划区');return}
+    select('');
+    ui.zoneBrush=zoneId;ui.zoneDrag=null;
+    canvas.style.cursor='crosshair';
+    const name=zoneId==='clear'?'清除划区':RP.zones[zoneId].name;
+    notify('拖动划定「'+name+'」，按 Esc 或右键结束');
+    dirty();
+  }
+  function zoneCellAt(ev){
+    const p=cam.point(ev.clientX,ev.clientY),b=terrain.bounds;
+    const minX=b.minX??-(b.halfX??b.x??68),maxX=b.maxX??(b.halfX??b.x??68);
+    const minZ=b.minZ??-(b.halfZ??b.z??55),maxZ=b.maxZ??(b.halfZ??b.z??55);
+    return {x:Math.max(minX,Math.min(maxX,Math.round(p.x))),z:Math.max(minZ,Math.min(maxZ,Math.round(p.z)))};
+  }
+  window.addEventListener('pointerdown',e=>{
+    if(!ui.zoneBrush||folio.open||e.target!==canvas)return;
+    if(e.button===2){e.preventDefault();e.stopImmediatePropagation();endZoneBrush();return}
+    if(e.button===1||e.shiftKey)return;
+    if(e.button!==0)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    hideInfo();cam.stop();
+    zonePointerId=e.pointerId;
+    try{canvas.setPointerCapture(e.pointerId)}catch{}
+    const c=zoneCellAt(e);
+    ui.zoneDrag={x1:c.x,z1:c.z,x2:c.x,z2:c.z,zoneId:ui.zoneBrush};
+    dirty();
+  },true);
+  window.addEventListener('pointermove',e=>{
+    if(zonePointerId===null||e.pointerId!==zonePointerId||!ui.zoneDrag)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const c=zoneCellAt(e);
+    if(c.x!==ui.zoneDrag.x2||c.z!==ui.zoneDrag.z2){
+      ui.zoneDrag.x2=c.x;ui.zoneDrag.z2=c.z;dirty();
+    }
+  },true);
+  window.addEventListener('pointerup',e=>{
+    if(zonePointerId===null||e.pointerId!==zonePointerId)return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const drag=ui.zoneDrag;
+    ui.zoneDrag=null;zonePointerId=null;
+    try{canvas.releasePointerCapture(e.pointerId)}catch{}
+    if(!drag)return;
+    const {x1,z1,x2,z2,zoneId}=drag;
+    if(reign&&reign.state?.plan){
+      reign.act('plan','zone:'+zoneId+':'+x1+':'+z1+':'+x2+':'+z2);
+    }else if(work.setZones){
+      const next={...(work.zones?.()||{})};
+      const minX=Math.min(x1,x2),maxX=Math.max(x1,x2),minZ=Math.min(z1,z2),maxZ=Math.max(z1,z2);
+      let count=0;
+      for(let zz=minZ;zz<=maxZ;zz++)for(let xx=minX;xx<=maxX;xx++){
+        const k=xx+','+zz;
+        if(zoneId==='clear'){if(Object.hasOwn(next,k)){delete next[k];count++}}
+        else if(next[k]!==zoneId){next[k]=zoneId;count++}
+      }
+      work.setZones(next);
+      const RP=globalThis.ReignPlan;
+      notify((zoneId==='clear'?'清除划区':'划定'+(RP?.zones[zoneId]?.name||'坊区'))+' · '+count+' 格');
+    }
+    dirty();
+  },true);
+  window.addEventListener('pointercancel',e=>{
+    if(zonePointerId===null||e.pointerId!==zonePointerId)return;
+    ui.zoneDrag=null;zonePointerId=null;dirty();
+  },true);
+  window.addEventListener('contextmenu',e=>{
+    if(ui.zoneBrush&&e.target===canvas){e.preventDefault();e.stopImmediatePropagation()}
+  },true);
+  window.addEventListener('keydown',e=>{
+    if(ui.zoneBrush&&!folio.open&&e.key==='Escape'){
+      e.preventDefault();e.stopImmediatePropagation();endZoneBrush();
+    }
+  },true);
   function select(tool){
     if(tool&&terrain.frontier){
       const lock=ReignFrontier.limits(terrain.frontier,tool);
       if(lock){notify(lock);return}
     }
     if(returnView)endTour();
+    endZoneBrush(true);
     controls.reset();hideInfo();ui.tool=tool;ui.rotation=0;
     for(const btn of document.querySelectorAll('[data-tool]'))btn.setAttribute('aria-pressed',btn.dataset.tool===tool);
     canvas.classList.toggle('building',!!tool);
@@ -325,6 +409,12 @@ function openCounty(){
       const effect=ReignFrontier.note(terrain.parts,plans[0],terrain.frontier.fields);
       if(effect)text+=' · '+effect;
     }
+    if(ui.zoneBrush){
+      const RP=globalThis.ReignPlan;
+      const name=ui.zoneBrush==='clear'?'清除划区':RP?.zones[ui.zoneBrush]?.name||'坊区';
+      text=ui.zoneDrag?('松开划定「'+name+'」· '+((Math.abs(ui.zoneDrag.x2-ui.zoneDrag.x1)+1)*(Math.abs(ui.zoneDrag.z2-ui.zoneDrag.z1)+1))+' 格'):('拖动划定「'+name+'」　Shift 拖动平移　右键或 Esc 结束');
+      invalid=false;
+    }
     $('#hint span').textContent=text;$('#hint').classList.toggle('bad',!!invalid);
   }
 
@@ -343,6 +433,18 @@ function openCounty(){
       $('#needle').style.transform='rotate('+cam.view.a+'rad)';
       atlas.draw(ui.tool,plans);
       reign?.drawRoute();
+      const st=reign?.displayState;
+      const showPlanOverlay=!!(ui.zoneBrush||ui.zoneDrag||ui.tool==='wall'||ui.tool==='gate'||(!reign&&st?.plan?.project));
+      if(showPlanOverlay&&globalThis.CountyCityOverlay){
+        const base=st||{plan:{zones:work.zones?.()}};
+        const payload=reign&&st?.plan?.project&&base.plan?{...base,plan:{...base.plan,project:null}}:base;
+        CountyCityOverlay.drawOverlay($('#overlay').getContext('2d'),cam,payload,{
+          showZones:!!ui.zoneBrush,
+          showEnclosure:!!ui.tool&&(ui.tool==='wall'||ui.tool==='gate'),
+          zoneBrush:ui.zoneDrag,
+          turn:st?.turn
+        });
+      }
       if(!returnView&&(!reign||document.body.classList.contains('constructing')))book.draw(plans);
       if(reign&&!ui.tool&&!returnView)reign.draw();
     }
@@ -381,7 +483,7 @@ function openCounty(){
   });
   new MutationObserver(()=>dirty()).observe(document.documentElement,
     {attributes:true,attributeFilter:['data-still','data-original','data-season']});
-  if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal});
+  if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,startZoneBrush});
   book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrain});
   ui.check=book.check;
   select('');sync();

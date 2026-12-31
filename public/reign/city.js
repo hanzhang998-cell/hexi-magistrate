@@ -49,7 +49,36 @@
   function inside(area,p){
     return Math.abs(p.x)+(p.w-1)/2<=area.x&&Math.abs(p.z)+(p.d-1)/2<=area.z;
   }
-  function land(s,tool,p){
+  function inRing(ring,p){
+    if(!ring?.mask||!ring.bounds)return false;
+    const b=ring.bounds,W=b.maxX-b.minX+1,w=p.w||1,d=p.d||1;
+    const x0=Math.round(p.x-(w-1)/2),z0=Math.round(p.z-(d-1)/2);
+    for(let z=z0;z<z0+d;z++){
+      if(z<b.minZ||z>b.maxZ)continue;
+      const row=(z-b.minZ)*W;
+      for(let x=x0;x<x0+w;x++){
+        if(x>=b.minX&&x<=b.maxX&&ring.mask[row+(x-b.minX)]>0)return true;
+      }
+    }
+    return false;
+  }
+  function land(s,tool,p,model){
+    if(s.plan&&root.ReignPlan){
+      const r=ReignPlan.urbanReason(s,p,s.map?.bounds,s.city.tier,model||null,s.mapLayout);
+      if(r)return r;
+      if(rights[tool]?.zone==='frontier'){
+        const enc=s.plan.enclosure;
+        const inner=enc?.closed?(enc.inner||enc.outer):null;
+        if(inner){
+          if(inRing(inner,p))return '须在城垣外、城界或已划功能坊内选址';
+        }else{
+          const w=p.w||1,d=p.d||1;
+          if(Math.abs(p.x)-(w-1)/2<=levels[0].x&&Math.abs(p.z)-(d-1)/2<=levels[0].z)
+            return '须在原小邑外、现城界内选址';
+        }
+      }
+      return '';
+    }
     const reserved=s.frontier&&ReignFrontier.land(s.frontier,p);
     if(reserved)return reserved;
     const r=rights[tool];
@@ -82,7 +111,7 @@
       const r=rights[item?.tool];
       return r&&s.rank<r.rank?'拆除须具'+ReignCareer.titles[r.rank]+'职权':'';
     }
-    return limits(s,p.tool)[0]||land(s,p.tool,p);
+    return limits(s,p.tool)[0]||land(s,p.tool,p,model);
   }
   root.ReignCity={levels,level,rights,costs,zones,dimensions,initial,init,expansion,expand,land,limits,reason};
 })(globalThis);

@@ -176,11 +176,31 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrai
       '<p>扩城后可按职权增建'+unlocks+'。</p>'+
       '<button id="cbExtend" class="action primary" '+(plan.missing.length?'disabled':'')+'>'+(plan.missing.length?'尚缺 '+plan.missing.length+' 项条件':'议定扩城')+'</button>':
       '<h3>都会已成</h3><p>城界已扩至全盛，可以在城内或关外续建，并查阅各级设施定额。</p>';
+    let planCard='';
+    if(s?.plan&&globalThis.ReignPlan){
+      const RP=globalThis.ReignPlan,enc=s.plan.enclosure||{},zc=RP.zoneCounts(s);
+      const stateText=enc.inner&&enc.outer?'内外双城':enc.closed?'城垣合围':'尚未合围';
+      const zRows=Object.values(RP.zones).map(z=>
+        '<span style="display:flex;align-items:center;gap:4px;font-size:12px;color:#3d3124;white-space:nowrap">'+
+          '<i style="display:inline-block;width:9px;height:9px;background:'+z.color+';border:1px solid '+z.stroke+';flex-shrink:0"></i>'+
+          z.name+' <b>'+(zc[z.id]||0)+'</b></span>'
+      ).join('');
+      planCard='<div class="cb-plan" style="margin-top:10px;padding:9px 11px;border:1px solid #b5946080;background:#fff8e6b8">'+
+        '<div class="cb-line" style="margin-bottom:4px"><span>城郭态势</span><strong>'+stateText+' · 守备 +'+RP.defenseBonus(s)+'</strong></div>'+
+        '<div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:#5c4730;margin-bottom:6px">'+
+          '<span>内城 '+(enc.innerArea||0)+' 格</span>'+
+          '<span>外郭 '+(enc.outerArea||0)+' 格</span>'+
+          '<span>城门 '+(enc.gates||0)+'</span>'+
+          '<span>角楼 '+(enc.towers||0)+'</span>'+
+        '</div>'+
+        '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 6px">'+zRows+'</div>'+
+      '</div>';
+    }
     $('.cb-content').innerHTML='<div class="cb-map"><div class="cb-tiers">'+step+'</div>'+
       '<canvas width="1200" height="880" aria-label="现有城界与下一级城界"></canvas>'+
-      '<p>青线为现城界'+(plan?'，朱色虚线为下级城界':'')+'。'+(s.frontier?'扩城增加用地和住房容量。筑墙请在地图上按 F 办理。':'扩城保留旧城墙，基础营造仍可在全县选址。')+'</p></div>'+
+      '<p>青线为现城界'+(plan?'，朱色虚线为下级城界':'')+'。'+(s.frontier?'扩城增加用地和住房容量。筑墙请在地图上按 F 办理。':s.plan?'扩城增加用地与容量。按 F 可规划自由城垣与六坊。':'扩城保留旧城墙，基础营造仍可在全县选址。')+'</p></div>'+
       '<div class="cb-side cb-goals"><h3>'+l.name+'　'+city.dimensions(l)+' 格</h3>'+
-      '<p>全县容纳 '+ReignEconomy.capacity(s)+' 户。'+ReignEconomy.operations(s).summary+'</p>'+details+'</div>';
+      '<p>全县容纳 '+ReignEconomy.capacity(s)+' 户。'+ReignEconomy.operations(s).summary+'</p>'+details+planCard+'</div>';
     const chart=$('.cb-map canvas');
     atlas.full(chart);
     chart.onclick=null;
