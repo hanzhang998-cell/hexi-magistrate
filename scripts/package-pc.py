@@ -23,21 +23,28 @@ for args in (['--reign'], []):
 subprocess.run(['node', 'tests/pc-assets.cjs', '--dist'], cwd=root, check=True)
 
 for source in ('dist/河西守令.html', 'dist/河西守令-县城与郊野.html',
+               'docs/map/丝路山麓-营造图.json',
                'docs/city/西郊新城-营造图.json', 'public/county/新坊与南郊-营造图.json'):
     add(source)
-for source, dest in [('docs/domains/六曹存档', '六曹存档'), ('docs/civic/民生存档', '民生存档'),
-                     ('docs/households/街坊存档', '街坊存档'), ('docs/frontier/城防存档', '城防存档'),
-                     ('docs/city/示例存档', '城建存档'), ('docs/reign/示例存档', '示例存档')]:
-    for file in (root / source).glob('*.json'):
+for source, dest in [('docs/map/县域存档', '县域存档'), ('docs/domains/六曹存档', '六曹存档'),
+                     ('docs/civic/民生存档', '民生存档'), ('docs/households/街坊存档', '街坊存档'),
+                     ('docs/frontier/城防存档', '城防存档'), ('docs/city/示例存档', '城建存档'),
+                     ('docs/reign/示例存档', '示例存档')]:
+    for file in sorted((root / source).glob('*.json')):
         add(file, dest + '/' + file.name)
-assert sum('/' in name for name in entries) == 22
+map_saves = sorted((root / 'docs/map/县域存档').glob('*.json'))
+assert len(map_saves) >= 6
+assert sum('/' in name for name in entries) == 22 + len(map_saves)
 for name in ('首年指引', '岁暮长街', '余银支用'):
     add('docs/pc/' + name + '.png', '实机截图/' + name + '.png')
+for file in sorted((root / 'docs/map/实机截图').glob('*.png')):
+    add(file, '实机截图/' + file.name)
 add('public/reign/README.md', '试玩指南.md')
 add('desktop/README.md', '离线说明.md')
 add('desktop/发行检查.md')
 for name in ('全项目执行计划', 'PC发行验收', '首年体验', '画面性能', '桌面复测',
-             '全程验收', '村落水土验收', '产业司法验收', '区域军政验收'):
+             '全程验收', '村落水土验收', '产业司法验收', '区域军政验收',
+             '地图城建升级验收', '地图城建接口交接'):
     add('docs/河西守令/' + name + '.md')
 names = {path.resolve(): name for name, path in entries.items()}
 

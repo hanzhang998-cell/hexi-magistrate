@@ -2,7 +2,32 @@
 
 开发目标是 Steam 离线单机。当前可用 PC 浏览器单文件和桌面候选包，尚未上架。
 
-## 当前接续点 · PC 1.2.0-rc.1
+## 当前接续点 · 全县域地图与城建升级（分支 `dev/map-overhaul`）
+
+从 `main` / `PC 1.2.0-rc.1`（`5d503f5`）切出独立分支 `dev/map-overhaul`，`main` 未改动，12 个核心模拟文件（`economy`/`households`/`borough`/`career`/`affairs`/`education`/`industry`/`justice`/`regions`/`border`/`domains`/`water`）保持零内部修改。先读[地图城建升级验收](docs/河西守令/地图城建升级验收.md)、[地图城建接口交接](docs/河西守令/地图城建接口交接.md)和[画面性能](docs/河西守令/画面性能.md)。
+
+| 阶段 | 提交 | 状态 |
+|---|---|---|
+| M1 全县域程序化地图 | `fe3cf5e` | 已验收（六地貌、三尺寸、四模式预览、`hexi-reign-3`） |
+| M2 城市自由规划 | `5c0d3d0` | 已验收（无墙绘墙、双环围合、三级城垣、六坊划区/`劝农区` 护田） |
+| M3 城市自然生长 | `383d78f` | 已验收（六阶城貌、动态地价、民间扩张、延巷升层与关厢） |
+| M4 美术精细化 | `728683a` | 已验收（16×16 分块、LOD 0/1/2、视锥裁剪、变体建筑、四季天气与夜灯） |
+| M5 专题图层与交互 | `a2453f0` | 已验收（十层 `V` 抽屉默认零墨迹、五类实景实体直点治理卷签） |
+| M6 整合验收收口 | 本提交（`dev/map-overhaul` HEAD） | 已验收（`docs/pc/hexi-pc.zip` 56 文件 / 12,737,357 B / SHA-256 `876bcf96ffcbaa5d6ce1621a7a2ee10088e8dca05dfa0b532a232169d85fafde`） |
+
+1. **常用命令**：
+   - `npm test`：既有全量回归（含 `county-map`/`city-plan`/`urban-growth`/`county-art`/`map-layers`）。
+   - `npm run test:map`：M1–M6 专项单元、五份集成与 `tests/map-overhaul-sim.cjs`。
+   - `npm run samples:map`：重新生成 `docs/map/县域存档/*.json` 与 `docs/map/丝路山麓-营造图.json`。
+   - `node tests/map-overhaul-browser.cjs` 及 `--webgl`：双端浏览器回归并生成 `docs/map/实机截图/*.png`。
+   - `node tests/pc-performance.cjs` 及 `--webgl`：闲置停绘、短按响应、图层缓存与串图复测。
+   - `python3 scripts/package-pc.py`：构建单文件与 `docs/pc/hexi-pc.zip`（含县域存档与验收文档）。
+2. **接下来要做的事**：
+   - M1–M6 全部验收与总验回填已完成，`docs/pc/hexi-pc.zip` 已按本提交重建校验（56 个文件，12,737,357 B，`876bcf96ffcbaa5d6ce1621a7a2ee10088e8dca05dfa0b532a232169d85fafde`）；`dist/河西守令.html` 为 2,156,111 B（`c1a45d02895bddea91c1cf2deefbf7372c4035d78910309d26a984ed78024f69`）。
+   - 复核 `docs/map/实机截图/*.png` 与 `hexi-pc.zip` 后，可由维护者决定是否发起合并 `main` 的拉取请求。
+   - 正式发行前仍需完成 RC1 遗留事项：独立新玩家试玩观察、物理显卡/系统缩放复测、Windows 双击离线包检查、商用授权与签名。
+
+## 基线记录 · PC 1.2.0-rc.1（`main` / `5d503f5`）
 
 从 `d5f4560` 接续，源分支 `dev/hexi-pc`，交付基准为 GitHub 的 `main` 和预发布标签 `v1.2.0-rc.1`。本轮仅 PC。先读[测试与改动](docs/河西守令/PC发行验收.md)、[首年](docs/河西守令/首年体验.md)、[性能](docs/河西守令/画面性能.md)和[桌面实测](docs/河西守令/桌面复测.md)。
 
