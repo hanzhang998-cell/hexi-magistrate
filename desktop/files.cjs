@@ -7,10 +7,15 @@ function valid(raw){
   if(typeof raw!=='string'||Buffer.byteLength(raw)>limit)return false;
   try{
     const o=JSON.parse(raw);
-    if(!['hexi-reign-1','hexi-reign-2'].includes(o?.version)||typeof o.scenario!=='string'||!o.scenario||
+    if(!['hexi-reign-1','hexi-reign-2','hexi-reign-3'].includes(o?.version)||typeof o.scenario!=='string'||!o.scenario||
         typeof o.origin!=='string'||!o.origin||!Array.isArray(o.journal)||!Number.isSafeInteger(o.ticks)||o.ticks<0)return false;
     if(o.version==='hexi-reign-2'&&(!Number.isInteger(o.seed)||o.seed<1||o.seed>9999||
         !Number.isInteger(o.site)||o.site<0||o.site>2))return false;
+    if(o.version==='hexi-reign-3'&&(!o.map||o.mapVersion!==3||
+        !['oasis','gobi','foothill','valley','frontier','steppe'].includes(o.map.biome)||
+        !['compact','standard','vast'].includes(o.map.size)||
+        !Number.isInteger(o.map.seed)||o.map.seed<1||o.map.seed>999999||
+        typeof o.map.walled!=='boolean'))return false;
     let last=0;
     return o.journal.every(row=>{
       if(!Array.isArray(row)||row.length!==3)return false;

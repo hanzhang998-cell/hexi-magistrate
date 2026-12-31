@@ -20,8 +20,13 @@
   const modules={water:ReignWater,economy:ReignEconomy,office:ReignAffairs,career:ReignCareer};
   function start(scenario='town',origin='scholar',terrainAt=()=>null,selection=null){
     if(!Object.hasOwn(stories,scenario)||!Object.hasOwn(origins,origin))throw Error('无此出身或剧本');
-    const frontier=selection===null?null:ReignFrontier.init(scenario,selection);
-    const ground=frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt;
+    const isV3=selection?.mapVersion===3&&!!root.CountyMap;
+    const mapCfg=isV3?CountyMap.normalizeConfig(selection):null;
+    const mapLayout=mapCfg?CountyMap.generate(mapCfg):null;
+    const frontier=!isV3&&selection!==null?ReignFrontier.init(scenario,selection):null;
+    const ground=mapLayout?Object.assign((x,z)=>mapLayout.at(x,z)?.kind||null,{
+      isV3:true,bounds:mapLayout.bounds,mapLayout,heightAt:mapLayout.heightAt,tierAt:mapLayout.tierAt,slopeOk:mapLayout.slopeOk,parts:mapLayout.marks
+    }):frontier?ReignFrontier.ground(frontier,terrainAt):terrainAt.original||terrainAt;
     const model=CountyBuild.create(ground);
     const [, ,privateMoney,influence,bonus]=origins[origin];
     const s={scenario,origin,privateMoney,influence,year:1,day:1,turn:1,money:1280,grain:860,trust:68,
@@ -29,6 +34,11 @@
       fields:{willow:0,bridge:0,other:38},irrigated:38,log:[],ledger:[],buildings:{},...stories[scenario][2]};
     for(const [k,n] of Object.entries(bonus))s[k]+=n;
     if(frontier)s.frontier=frontier;
+    if(mapCfg){
+      s.map={version:3,...mapCfg,bounds:{...mapLayout.bounds,x:mapLayout.bounds.halfX,z:mapLayout.bounds.halfZ}};
+      Object.defineProperty(s,'mapLayout',{value:mapLayout,writable:true,configurable:true});
+      if(mapLayout.biome?.bonus?.defense)s.defense=Math.min(100,s.defense+mapLayout.biome.bonus.defense);
+    }
     const journal=[];
     let ticks=0;
     function census(){
@@ -55,6 +65,7 @@
     for(const m of [ReignWater,ReignEconomy,ReignCareer])m.init(s);
     log(stories[scenario][0]+' · '+origins[origin][0]+'出身，到任河西。');
     if(frontier)log(FrontierMap.sites[frontier.site].name+' · 图号 '+frontier.seed+'。尚无城垣，可清理残垣、筹建木栅寨。');
+    if(mapCfg)log(mapLayout.biome.name+'（'+mapLayout.bounds.name+'）· 图号 '+mapCfg.seed+(mapCfg.walled?' · 初立城郭。':' · 尚无城垣，可自由筑墙或兴坊。'));
     function nextYear(){
       s.year++;s.day=1;s.turn++;s.drought=s.year%3===2;s.merit=60;
       if(!s.reply)s.cut=0;
@@ -219,6 +230,7 @@
     }
     // 存初始条件与有序操作。重放总在空白副本执行，通过后才替换玩家当前地图。
     function file(){
+      if(s.map)return JSON.stringify({version:'hexi-reign-3',mapVersion:3,scenario,origin,map:{biome:s.map.biome,size:s.map.size,seed:s.map.seed,walled:s.map.walled},ticks,journal});
       if(frontier)return JSON.stringify({version:'hexi-reign-2',scenario,origin,seed:frontier.seed,site:frontier.site,ticks,journal});
       return JSON.stringify({version:'hexi-reign-1',scenario,origin,ticks,journal});
     }
@@ -242,9 +254,10 @@
   }
   function load(json,terrainAt){
     const x=JSON.parse(json);
-    if(!['hexi-reign-1','hexi-reign-2'].includes(x?.version)||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
+    if(!['hexi-reign-1','hexi-reign-2','hexi-reign-3'].includes(x?.version)||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
        typeof x.scenario!=='string'||typeof x.origin!=='string')throw Error('任职档无效');
-    const game=start(x.scenario,x.origin,terrainAt,x.version==='hexi-reign-2'?{seed:x.seed,site:x.site}:null);
+    const selection=x.version==='hexi-reign-3'?{mapVersion:3,...x.map}:x.version==='hexi-reign-2'?{seed:x.seed,site:x.site}:null;
+    const game=start(x.scenario,x.origin,terrainAt,selection);
     let at=0;
     function move(t){
       if(!Number.isSafeInteger(t)||t<at||t>x.ticks||game.advance(t-at,false).ran!==t-at)throw Error('日期顺序错误');

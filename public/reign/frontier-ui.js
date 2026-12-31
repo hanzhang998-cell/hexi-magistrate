@@ -86,22 +86,38 @@ function frontierDesk({terrain,cam,model,ui,modal,folio,change,game,start,fly,pa
   $('#hud').insertAdjacentHTML('beforeend','<button id="fortify" class="paper" hidden></button>');
   const badge=$('#fortify');
   let seed=1731,site=0,chosen='inner',current;
+  let v3Biome='oasis',v3Size='standard',v3Seed=1731,v3Walled=false,v3Preview='elevation',v3CacheKey='',v3CacheLayout=null;
+  const previewModes=[['elevation','高程地貌'],['water','水系灌区'],['resources','物产资源'],['roads','驿道关隘']];
   const button=(id,label,disabled=false)=>'<button id="'+id+'" class="primary action" '+(disabled?'disabled':'')+'>'+label+'</button>';
-  function panel(title,heading,aside){
-    modal(title,'<div class="survey-grid"><div><canvas id="surveyMap" aria-label="聚落地形图"></canvas><div class="survey-key">'+heading+'</div></div><div class="survey-notes">'+aside+'</div></div>',true);
+  function modeSwitch(mode){
+    if(!globalThis.CountyMap)return '';
+    return '<div class="survey-choices" style="margin-bottom:2px">'+
+      '<button data-survey-mode="v2" aria-pressed="'+(mode==='v2')+'" style="font-size:14px;padding:5px 2px">旧址三势</button>'+
+      '<button data-survey-mode="v3" aria-pressed="'+(mode==='v3')+'" style="font-size:14px;padding:5px 2px">全县六貌</button></div>';
+  }
+  function bindModeSwitch(story,origin){
+    for(const b of folio.querySelectorAll('[data-survey-mode]'))b.onclick=()=>{
+      if(b.dataset.surveyMode==='v3')surveyV3(story,origin);
+      else survey(story,origin);
+    };
+  }
+  function panel(title,heading,aside,beforeChart=''){
+    modal(title,'<div class="survey-grid"><div>'+beforeChart+'<canvas id="surveyMap" aria-label="聚落地形图"></canvas><div class="survey-key">'+heading+'</div></div><div class="survey-notes">'+aside+'</div></div>',true);
     folio.classList.add('survey');
     $('#folio section>small').textContent='河西工房　／　聚落图志';
   }
   function survey(story,origin){
+    const v2Story=F.starts(story)?story:'ruins';
     function preview(){
-      const marks=M.marks(F.init(story,{site,seed}));
+      const marks=M.marks(F.init(v2Story,{site,seed}));
       const count=k=>marks.filter(m=>m.kind===k).length;
       $('#availableLots').textContent='残垣 '+count('ruin')+'　胡杨 '+count('tree')+'　砾石 '+count('rock');
       frontierChart($('#surveyMap'),marks);
     }
-    const opening=Reign.stories[story];
+    const opening=Reign.stories[v2Story];
     const choices=M.sites.map((item,i)=>'<button data-site="'+i+'" aria-pressed="'+(i===site)+'">'+item.name+'</button>').join('');
     panel('勘选新址','土巷与水塘保留。清理残垣、胡杨和砾石后，腾出的土地可以营造。',
+      modeSwitch('v2')+
       '<h3>'+opening[0]+'　<small>小邑 · 无城垣</small></h3>'+
       '<p>全县 '+opening[2].homes+' 户　库银 '+opening[2].money+' 两</p>'+
       '<div class="survey-choices">'+choices+'</div><p>'+M.sites[site].desc+['临水田可增产。','林荫宅多容两户。','采石能省筑墙钱。'][site]+'</p>'+
@@ -110,8 +126,9 @@ function frontierDesk({terrain,cam,model,ui,modal,folio,change,game,start,fly,pa
       '<p>按 F 选内寨或外郭。先立木栅，再筑夯土城，最后包砖。落脚会替换自动进度。</p>'+
       button('settle','在此落脚')+'<button id="backStories">返回选择任地</button>');
     preview();
-    for(const b of folio.querySelectorAll('[data-site]'))b.onclick=()=>{site=+b.dataset.site;survey(story,origin)};
-    $('#reroll').onclick=()=>{seed=(seed+Math.floor(Math.random()*9998))%9999+1;survey(story,origin)};
+    bindModeSwitch(story,origin);
+    for(const b of folio.querySelectorAll('[data-site]'))b.onclick=()=>{site=+b.dataset.site;survey(v2Story,origin)};
+    $('#reroll').onclick=()=>{seed=(seed+Math.floor(Math.random()*9998))%9999+1;survey(v2Story,origin)};
     const input=$('#mapSeed');
     function applySeed(){
       const n=input.valueAsNumber;
@@ -122,7 +139,96 @@ function frontierDesk({terrain,cam,model,ui,modal,folio,change,game,start,fly,pa
     input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())applySeed()}};
     $('#settle').onclick=()=>{
       if(!input.reportValidity())return;
-      applySeed();start(story,origin,{site,seed});
+      applySeed();start(v2Story,origin,{site,seed});
+    };
+    $('#backStories').onclick=()=>folio.close();
+  }
+  function surveyV3(story,origin){
+    const CM=globalThis.CountyMap;
+    if(!CM){
+      modal('全县舆图未载入','<p>当前页面尚未载入全县舆图，请稍后再试。</p><footer><button id="backStories" class="action">合卷</button></footer>');
+      $('#backStories').onclick=()=>folio.close();
+      return;
+    }
+    const safeStory=Object.hasOwn(Reign.stories,story)?story:'town';
+    const opening=Reign.stories[safeStory];
+    const cfg=CM.normalizeConfig({biome:v3Biome,size:v3Size,seed:v3Seed,walled:v3Walled});
+    const cacheKey=[cfg.biome,cfg.size,cfg.seed,cfg.walled?1:0].join(':');
+    const getLayout=()=>{
+      const nextCfg=CM.normalizeConfig({biome:v3Biome,size:v3Size,seed:v3Seed,walled:v3Walled});
+      const key=[nextCfg.biome,nextCfg.size,nextCfg.seed,nextCfg.walled?1:0].join(':');
+      if(key!==v3CacheKey||!v3CacheLayout){
+        v3CacheLayout=CM.generate(nextCfg);
+        v3CacheKey=key;
+      }
+      return v3CacheLayout;
+    };
+    if(cacheKey!==v3CacheKey||!v3CacheLayout){v3CacheLayout=CM.generate(cfg);v3CacheKey=cacheKey}
+    function bonusLine(b){
+      const tags=[];
+      if(b.bonus.defense)tags.push('守备 '+(b.bonus.defense>0?'+':'')+b.bonus.defense);
+      if(b.bonus.water)tags.push('水利 '+(b.bonus.water>0?'+':'')+b.bonus.water);
+      if(b.bonus.wood)tags.push('林木 '+(b.bonus.wood>0?'+':'')+b.bonus.wood);
+      if(b.bonus.stone)tags.push('石料 '+(b.bonus.stone>0?'+':'')+b.bonus.stone);
+      if(b.bonus.pasture)tags.push('草场 '+(b.bonus.pasture>0?'+':'')+b.bonus.pasture);
+      return tags.slice(0,4).join('　')||'均衡';
+    }
+    function preview(){
+      const layout=getLayout();
+      const chart=$('#surveyMap');
+      chart.width=640;chart.height=480;
+      CM.drawPreview(chart,layout,v3Preview);
+      const st=layout.stats;
+      const connected=CM.checkConnectivity(layout);
+      $('#countyConnect').textContent=(connected?'四关三村贯通':'尚有阻隔')+' · '+layout.bounds.w+'×'+layout.bounds.d;
+      $('#countyLots').textContent='林 '+st.trees+'　石 '+st.rocks+'　垣 '+st.ruins+'　牧 '+st.pastures+'　泉 '+st.ponds+(st.beacons?'　燧 '+st.beacons:'');
+      $('#countyTrait').textContent=layout.biome.trait+'（'+bonusLine(layout.biome)+'）';
+    }
+    const biome=CM.biomeById[v3Biome];
+    const biomeBtns=CM.biomes.map(item=>'<button data-biome="'+item.id+'" aria-pressed="'+(item.id===v3Biome)+'" style="font-size:14px;padding:6px 2px">'+item.name+'</button>').join('');
+    const sizeBtns=Object.values(CM.sizes).map(item=>'<button data-size="'+item.id+'" aria-pressed="'+(item.id===v3Size)+'" style="font-size:14px;padding:5px 2px">'+item.name+'</button>').join('');
+    const wallBtns='<button data-walled="0" aria-pressed="'+(!v3Walled)+'" style="font-size:14px;padding:5px 2px">无墙荒聚</button>'+
+      '<button data-walled="1" aria-pressed="'+v3Walled+'" style="font-size:14px;padding:5px 2px">初立城郭</button>';
+    const previewTabs='<div class="survey-choices" style="margin-bottom:6px">'+previewModes.map(([id,label])=>
+      '<button data-preview="'+id+'" aria-pressed="'+(id===v3Preview)+'" style="font-size:13px;padding:5px 2px">'+label+'</button>').join('')+'</div>';
+    const homes=opening[2].homes??436,money=opening[2].money??1280;
+    panel('勘选全县舆图','可切换高程地貌、水系灌区、物产资源与驿道关隘。图号决定河道、三村十七田与山川起伏。',
+      modeSwitch('v3')+
+      '<h3 style="font-size:20px">'+opening[0]+'　<small style="line-height:28px">'+(v3Walled?'初立城郭':'无墙荒聚')+' · '+biome.name+'</small></h3>'+
+      '<p style="font-size:13px;line-height:1.5">全县 '+homes+' 户　库银 '+money+' 两</p>'+
+      '<div class="survey-choices" style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">'+biomeBtns+'</div>'+
+      '<p style="font-size:13px;line-height:1.55">'+biome.desc+'</p>'+
+      '<div class="survey-choices">'+sizeBtns+'</div>'+
+      '<div class="survey-choices">'+wallBtns+'</div>'+
+      '<div class="survey-seed"><label>图号 <input id="mapSeed" type="number" required value="'+v3Seed+'" min="1" max="999999" style="width:118px;letter-spacing:1px"></label><button id="reroll" class="action">换一幅图 ↻</button></div>'+
+      '<div class="survey-row" style="font-size:13px"><span>地貌禀赋</span><b id="countyTrait"></b></div>'+
+      '<div class="survey-row" style="font-size:13px"><span>路网核验</span><b id="countyConnect"></b></div>'+
+      '<div class="survey-row" style="font-size:13px"><span>山林物产</span><b id="countyLots"></b></div>'+
+      '<p style="font-size:12px;line-height:1.5">赴任后将替换当前自动进度，可先于右上角书册留档。</p>'+
+      button('settle','在此赴任')+'<button id="backStories">返回选择任地</button>',previewTabs);
+    preview();
+    bindModeSwitch(safeStory,origin);
+    for(const b of folio.querySelectorAll('[data-biome]'))b.onclick=()=>{v3Biome=b.dataset.biome;surveyV3(safeStory,origin)};
+    for(const b of folio.querySelectorAll('[data-size]'))b.onclick=()=>{v3Size=b.dataset.size;surveyV3(safeStory,origin)};
+    for(const b of folio.querySelectorAll('[data-walled]'))b.onclick=()=>{v3Walled=b.dataset.walled==='1';surveyV3(safeStory,origin)};
+    for(const b of folio.querySelectorAll('[data-preview]'))b.onclick=()=>{
+      v3Preview=b.dataset.preview;
+      for(const t of folio.querySelectorAll('[data-preview]'))t.setAttribute('aria-pressed',String(t.dataset.preview===v3Preview));
+      preview();
+    };
+    $('#reroll').onclick=()=>{v3Seed=(v3Seed+Math.floor(Math.random()*999998))%999999+1;surveyV3(safeStory,origin)};
+    const input=$('#mapSeed');
+    function applySeed(){
+      const n=input.valueAsNumber;
+      if(!input.validity.valid)return;
+      if(n!==v3Seed){v3Seed=n;preview()}
+    }
+    input.onchange=applySeed;
+    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(input.reportValidity())applySeed()}};
+    $('#settle').onclick=()=>{
+      if(!input.reportValidity())return;
+      applySeed();
+      start(safeStory,origin,{mapVersion:3,biome:v3Biome,size:v3Size,seed:v3Seed,walled:v3Walled});
     };
     $('#backStories').onclick=()=>folio.close();
   }
@@ -244,5 +350,5 @@ function frontierDesk({terrain,cam,model,ui,modal,folio,change,game,start,fly,pa
     g.closePath();g.strokeStyle='#ffefc195';g.lineWidth=Math.max(4,cam.scale()*.8);g.stroke();
     g.setLineDash([10,6]);g.strokeStyle='#aa472e';g.lineWidth=2;g.stroke();g.restore();
   }
-  return {survey,update,open,inspect,drawRoute};
+  return {survey,surveyV3,update,open,inspect,drawRoute};
 }

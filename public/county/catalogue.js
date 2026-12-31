@@ -43,7 +43,7 @@ function countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrai
     const precision=tool==='bridge'?sights.ford:sights.plot;
     const cx=after?current.x:precision[1],cz=after?current.z:precision[2];
     const zone=s?city.rights[tool]?.zone:'county';
-    const l=s&&zone==='urban'?city.level(s):{x:68,z:55};
+    const l=s&&zone==='urban'?city.level(s):{x:terrain?.bounds?.halfX??terrain?.bounds?.x??68,z:terrain?.bounds?.halfZ??terrain?.bounds?.z??55};
     const span=Math.max(tools[tool].w,tools[tool].d);
     let best=null,distance=Infinity;
     for(let z=-l.z;z<=l.z;z++){

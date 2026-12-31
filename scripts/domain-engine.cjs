@@ -1,6 +1,7 @@
 'use strict';
 require('../public/county/build.js');
 require('../public/county/frontier-map.js');
+require('../public/county/county-map.js');
 for(const id of ['water','economy','career','affairs','city','frontier','households','private-works',
   'borough','tenure','employment','education','civic','villages','watershed','industry','justice','regions','border',
   'domains','reign','history'])require('../public/reign/'+id+'.js');

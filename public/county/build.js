@@ -34,9 +34,13 @@
   const isWater = kind => kind === 'river' || kind === 'canal';
   const canCover = (upper, lower) => upper === 'gate' ? lower === 'road' || lower === 'wall' :
     upper === 'bridge' && lower === 'canal';
-  const inCounty = (x,z) => Math.abs(x) <= 68 && Math.abs(z) <= 55;
-  const key = (x,z) => (z + 55) * 137 + x + 68;
-  const position = (x,z) => Number.isInteger(x) && Number.isInteger(z) && inCounty(x,z);
+
+  function boundsOf(terrainAt) {
+    const b = terrainAt?.bounds;
+    const x = b ? (b.halfX ?? b.x ?? 68) : 68;
+    const z = b ? (b.halfZ ?? b.z ?? 55) : 55;
+    return { x, z, w: x * 2 + 1, d: z * 2 + 1 };
+  }
 
   function eachCell(item, visit) {
     const dx = (item.w-1)/2, dz = (item.d-1)/2;
@@ -49,12 +53,18 @@
   }
 
   function create(terrainAt) {
+    // 动态边界只在 V3 全县图下改变；经典与 V2 仍为 137×111。
+    const bounds = () => boundsOf(terrainAt);
+    const inCounty = (x,z) => { const b = bounds(); return Math.abs(x) <= b.x && Math.abs(z) <= b.z; };
+    const key = (x,z) => { const b = bounds(); return (z + b.z) * b.w + x + b.x; };
+    const position = (x,z) => Number.isInteger(x) && Number.isInteger(z) && inCounty(x,z);
     // 一座建筑只保留一份不可变记录。覆盖层随建筑一同进入历史快照。
     let cells = new Map(), buildings = new Set();
     const at = (x,z) => position(x,z) ? cells.get(key(x,z)) || null : null;
     const items = () => Array.from(buildings);
 
     function plan(tool, x, z, rotation = 0) {
+      const b = bounds();
       const type = typeof tool === 'string' && Object.hasOwn(tools,tool) ? tools[tool] : null;
       const rotated = Number.isInteger(rotation) && rotation % 2 === 1;
       const w = type ? (rotated ? type.d : type.w) : 1;
@@ -63,18 +73,25 @@
       const fail = reason => ({ ...result, reason });
       if (!type) return fail('请先选择营造项目');
       if (!Number.isInteger(rotation) || rotation < 0 || rotation > 3) return fail('朝向无效');
-      if (!position(x,z) || Math.abs(x)+(w-1)/2 > 68 || Math.abs(z)+(d-1)/2 > 55) return fail('超出本县营造范围');
+      if (!position(x,z) || Math.abs(x)+(w-1)/2 > b.x || Math.abs(z)+(d-1)/2 > b.z) return fail('超出本县营造范围');
       if (tool === 'erase') {
         const target = at(x,z);
         if (!target) return fail('此处没有自建地物');
         return { ...result, ok:true, x:target.x, z:target.z, w:target.w, d:target.d, rotation:target.rotation };
       }
 
+      if (terrainAt?.isV3 && terrainAt?.slopeOk && !['road','canal','bridge','wall','gate'].includes(tool)) {
+        if (!terrainAt.slopeOk(x, z, w, d)) return fail('地势陡峭，请择平缓台地');
+      }
       const clear = eachCell(result, (cx,cz) => {
         const old = at(cx,cz), ground = terrainAt(cx,cz);
-        if (old && !canCover(tool,old.tool)) result.reason = '已有' + tools[old.tool].name + '，请先拆除';
+        if (terrainAt?.isV3 && terrainAt?.tierAt && terrainAt.tierAt(cx,cz) >= 4 && tool !== 'bridge') {
+          result.reason = '此处山势险峻，无法营建';
+        } else if (old && !canCover(tool,old.tool)) result.reason = '已有' + tools[old.tool].name + '，请先拆除';
         else if (tool === 'bridge') {
           if (!old && !isWater(ground)) result.reason = '木桥只能架在河道或水渠上';
+        } else if (tool === 'gate' && terrainAt?.isV3 && ground === 'road') {
+          return true;
         } else if (ground != null) result.reason = isWater(ground) ? '此处有水，请改架木桥' : '请避开原有地物';
         return !result.reason;
       });
@@ -114,7 +131,8 @@
 
     // 用相同规则在临时索引上重建。拒绝越界、重叠和伪造的下层，失败时保留当前城市。
     function restore(records) {
-      if (!Array.isArray(records) || records.length > 137*111) return false;
+      const b = bounds();
+      if (!Array.isArray(records) || records.length > b.w * b.d) return false;
       const next = create(terrainAt);
       function check(item) {
         if (!item || !Number.isInteger(item.rotation) || item.rotation < 0 || item.rotation > 3 ||
@@ -144,7 +162,7 @@
       next.items().forEach(add);
       return true;
     }
-    return { plan, apply, at, items, restore };
+    return { plan, apply, at, items, restore, get bounds() { return bounds(); } };
   }
 
   // 每种外观只生成一份顶点着色的几何体，多座同类建筑复用实例矩阵。
@@ -1261,6 +1279,9 @@
     // 邻接水面不砌渠岸。桥架在自掘渠道上时，下层水面也参加合批。
     const dirs = [[0,-1],[-1,0],[0,1],[1,0]];
     function sync(items) {
+      const b = boundsOf(terrainAt);
+      const inCounty = (x,z) => Math.abs(x) <= b.x && Math.abs(z) <= b.z;
+      const key = (x,z) => (z + b.z) * b.w + x + b.x;
       const links = new Map(items.map(item => [key(item.x,item.z),item.tool]));
       function neighbor(x,z) {
         return inCounty(x,z) ? links.get(key(x,z)) || terrainAt(x,z) : null;
@@ -1310,7 +1331,8 @@
         mesh.visible=mesh.count>0;
         if (!mesh.visible) continue;
         rows.forEach(({x,z,rotation},index)=>{
-          pose.matrix.makeRotationY(rotation*Math.PI/2).setPosition(x,0,z);
+          const elev = terrainAt?.isV3 && terrainAt?.heightAt ? Math.max(0, terrainAt.heightAt(x,z)) : 0;
+          pose.matrix.makeRotationY(rotation*Math.PI/2).setPosition(x,elev,z);
           mesh.setMatrixAt(index,pose.matrix);
           mesh.setColorAt(index,color.setScalar(1+.082*Math.sin(31*x+19*z)));
         });

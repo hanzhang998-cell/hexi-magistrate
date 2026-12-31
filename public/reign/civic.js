@@ -21,10 +21,10 @@
     ReignEmployment.month(s,model,ground,log);
     ReignEducation.month(s,model,ground,log);
   }
-  function parcel(x,z,size){
+  function parcel(x,z,size,bounds){
     if(!Number.isInteger(x)||!Number.isInteger(z)||![1,3,5].includes(size))return null;
-    const r=(size-1)/2;
-    if(Math.abs(x)+r>68||Math.abs(z)+r>55)return null;
+    const r=(size-1)/2,hx=bounds?.halfX??bounds?.x??68,hz=bounds?.halfZ??bounds?.z??55;
+    if(Math.abs(x)+r>hx||Math.abs(z)+r>hz)return null;
     const cells=[];
     for(let i=z-r;i<=z+r;i++)for(let j=x-r;j<=x+r;j++)cells.push({x:j,z:i});
     return cells;
@@ -37,7 +37,7 @@
     if(subject==='education')return ReignEducation.act(s,model,ground,id,log);
     const found=/^(fair|talk|swap|force|agent):(-?\d+):(-?\d+):([135])$/.exec(id);
     if(subject!=='land'||!found)return false;
-    const [,method,x,z,n]=found,plans=parcel(+x,+z,+n);
+    const [,method,x,z,n]=found,plans=parcel(+x,+z,+n,s.map?.bounds);
     if(!plans)return false;
     const q=ReignTenure.quote(s,plans,method);
     if(!q.ok||q.cost>s.money||!q.changes.length)return false;

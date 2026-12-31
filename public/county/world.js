@@ -61,13 +61,56 @@ function countyTerrain() {
   const kind=(x,z)=>at(x,z)?.kind||null;
   kind.original=(x,z)=>original(x,z)?.kind||null;
   kind.wild=(x,z)=>openLand?.get(key(x,z))?.kind||null;
+  const classicBounds={halfX:68,halfZ:55,x:68,z:55,w:137,d:111};
   const oldSights={...sights};
-  const terrain={marks,mark,at,kind,captureLand,revision:0,frontier:null,parts:[],views:architectureViews};
+  const terrain={marks,mark,at,kind,captureLand,revision:0,frontier:null,countyMap:null,isV3:false,bounds:classicBounds,parts:[],views:architectureViews};
+  function syncKindMeta(layout){
+    kind.isV3=!!layout;
+    kind.bounds=layout?layout.bounds:classicBounds;
+    kind.mapLayout=layout||null;
+    kind.heightAt=layout?layout.heightAt:undefined;
+    kind.tierAt=layout?layout.tierAt:undefined;
+    kind.slopeOk=layout?layout.slopeOk:undefined;
+  }
+  syncKindMeta(null);
+  terrain.setCountyMap=(layoutOrConfig,cleared=[])=>{
+    oldTown??=marks.slice();
+    if(!layoutOrConfig){
+      if(!terrain.countyMap&&!terrain.frontier)return false;
+      signature='';
+      terrain.countyMap=null;terrain.frontier=null;terrain.isV3=false;
+      terrain.bounds=classicBounds;terrain.parts=[];lookup=null;
+      syncKindMeta(null);
+      marks.splice(0,marks.length,...oldTown);
+      Object.assign(sights,oldSights);
+      terrain.views=architectureViews;
+      terrain.revision++;
+      return true;
+    }
+    const layout=typeof layoutOrConfig.at==='function'?layoutOrConfig:CountyMap.generate(layoutOrConfig,cleared);
+    const next=['v3',layout.config.biome,layout.config.size,layout.config.seed,layout.config.walled?1:0,...(layout.cleared||[])].join('/');
+    if(next===signature&&terrain.countyMap)return false;
+    signature=next;
+    terrain.frontier=null;
+    terrain.countyMap=layout;
+    terrain.isV3=true;
+    terrain.bounds={...layout.bounds,x:layout.bounds.halfX,z:layout.bounds.halfZ};
+    terrain.parts=layout.marks;
+    lookup=(x,z)=>layout.at(x,z);
+    syncKindMeta(layout);
+    marks.splice(0,marks.length,...layout.marks);
+    Object.assign(sights,oldSights,layout.sights);
+    terrain.views=layout.views||architectureViews;
+    terrain.revision++;
+    return true;
+  };
   terrain.setFrontier=f=>{
     const next=f?[f.site,f.seed,f.ring,f.stage,...f.cleared].join('/'):'';
     terrain.frontier=f||null;
-    if(next===signature)return false;
+    if(next===signature&&!terrain.isV3)return false;
     oldTown??=marks.slice();
+    terrain.countyMap=null;terrain.isV3=false;terrain.bounds=classicBounds;
+    syncKindMeta(null);
     signature=next;
     terrain.revision++;
     const list=terrain.parts=f?FrontierMap.marks(f):[];
@@ -97,13 +140,20 @@ function countyTerrain() {
   return terrain;
 }
 
-function countyView() {
+function countyView(getBounds) {
   const clamp = (n,l,h) => Math.max(l,Math.min(n,h));
   const [name,x,z,size,a,p] = sights.gate;
   const view = {name,x,z,size,a,p};
   let destination,pivot=0;
+  function limit() {
+    const b = getBounds?.();
+    const x = b ? (b.halfX ?? b.x ?? 68) : 68;
+    const z = b ? (b.halfZ ?? b.z ?? 55) : 55;
+    return { x, z, maxSize: Math.max(106, Math.ceil(Math.max(x * 2, z * 2) * 0.92)) };
+  }
   function scale() {
-    const wide=clamp((view.size-60)/46,0,1);
+    const maxS = limit().maxSize;
+    const wide=clamp((view.size-60)/(maxS-60),0,1);
     const free=innerHeight-Math.min(212,innerHeight*.35)*wide;
     return Math.min(free,innerWidth*(.98-.31*wide))/view.size;
   }
@@ -118,9 +168,10 @@ function countyView() {
     return [innerWidth/2+t*(dx*c-dz*s),innerHeight/2+t*((dx*s+dz*c)*Math.sin(view.p)-y*Math.cos(view.p))];
   }
   function move(dx,dz) {
+    const {x,z}=limit();
     destination=null;
-    view.x=clamp(view.x+dx,-68,68);
-    view.z=clamp(view.z+dz,-55,55);
+    view.x=clamp(view.x+dx,-x,x);
+    view.z=clamp(view.z+dz,-z,z);
   }
   function pan(dx,dy) {
     const pos=point(innerWidth/2-dx,innerHeight/2-dy);
@@ -129,7 +180,7 @@ function countyView() {
   function adjust(mult,angle,tilt=0,u=innerWidth/2,v=innerHeight/2) {
     const before=point(u,v);
     const offset=pivot/Math.tan(view.p),a=view.a;
-    view.size=clamp(view.size*mult,5.6,106);
+    view.size=clamp(view.size*mult,5.6,limit().maxSize);
     view.a+=angle;
     view.p=clamp(view.p+tilt,.37,1.36);
     const after=point(u,v);
@@ -161,18 +212,39 @@ function countyWorks(terrain) {
   const model=CountyBuild.create(terrain.kind);
   const back=[], forward=[];
   const storageKey='hexi.county.v1';
-  let warning='', paused=false;
+  let warning='', paused=false, zones={};
   function read(text) {
     try {
       const data=JSON.parse(text);
-      return data?.version===1 && model.restore(data.buildings);
+      if(data?.version===1){
+        terrain.setCountyMap?.(null);
+        zones={};
+        return model.restore(data.buildings);
+      }
+      if(data?.version===3 && data.map && globalThis.CountyMap){
+        const cfg=CountyMap.normalizeConfig(data.map);
+        const prevMap=terrain.countyMap;
+        terrain.setCountyMap(cfg);
+        if(!model.restore(data.buildings)){
+          terrain.setCountyMap(prevMap);
+          return false;
+        }
+        zones=data.zones&&typeof data.zones==='object'?{...data.zones}:{};
+        return true;
+      }
+      return false;
     } catch {return false}
   }
   try {
     const stored=localStorage.getItem(storageKey);
     if(stored && !read(stored)){warning='原有图册无法读取，已暂停自动保存';paused=true}
   } catch {warning='当前无法自动保存，请导出图册'}
-  function file(){return JSON.stringify({version:1,buildings:model.items()})}
+  function file(){
+    if(terrain.isV3&&terrain.countyMap){
+      return JSON.stringify({version:3,map:terrain.countyMap.config,zones,buildings:model.items()});
+    }
+    return JSON.stringify({version:1,buildings:model.items()});
+  }
   function save() {
     if(paused)return false;
     try {localStorage.setItem(storageKey,file());warning='';return true}
@@ -207,7 +279,8 @@ function countyWorks(terrain) {
     record(before);
     return true;
   }
-  return {model,back,forward,commit,history,load,file,warning:()=>warning};
+  function clearHistory(){back.length=0;forward.length=0}
+  return {model,back,forward,commit,history,load,file,save,clearHistory,zones:()=>zones,setZones:z=>{zones=z;save()},warning:()=>warning};
 }
 
 function countyStroke(model,tool,rotation,start,end) {

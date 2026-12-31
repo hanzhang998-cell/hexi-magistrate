@@ -160,7 +160,8 @@
     const m=/^(lock|unlock):(-?\d+):(-?\d+)$/.exec(id);
     if(!m)return false;
     const x=+m[2],z=+m[3],lock=m[1]==='lock';
-    if(Math.abs(x)>68||Math.abs(z)>55)return false;
+    const hx=ground?.bounds?.halfX??ground?.bounds?.x??68,hz=ground?.bounds?.halfZ??ground?.bounds?.z??55;
+    if(Math.abs(x)>hx||Math.abs(z)>hz)return false;
     const index=a.zones.findIndex(r=>r.x===x&&r.z===z);
     if(lock===(index>=0))return false;
     if(lock)a.zones.push({x,z,w:7,d:7});else a.zones.splice(index,1);

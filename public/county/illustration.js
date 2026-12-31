@@ -6,8 +6,8 @@ function countyIllustration(canvas,terrain,cam) {
   let ctx=screen,layers=null
   const clay='#d5aa77', wood='#805239', ink='#504238', shadow='#74503236', red='#b4482f'
   const blue='#78a9a5', sides=[-1,1], tau=2*Math.PI
-  const river=[],land=[],walkers=[]
-  let revision,marks
+  const river=[],land=[],walkers=[],v3Tribs=[]
+  let revision,marks,v3Ground=null,v3GroundRev=-1,v3Peaks=[]
   let seed=37521, scale, rise, clock, detail, records, last='', animated=false
   const rand=()=>(seed=seed*16807%2147483647)/2147483647
   const pick=a=>a[Math.floor(rand()*a.length)]
@@ -16,12 +16,60 @@ function countyIllustration(canvas,terrain,cam) {
     if(Math.abs(distance-20)>1.95)walkers.push({kind:'walker',x:offset,z:distance,w:.41,d:.41})
     if(distance<22)walkers.push({kind:'walker',x:distance,z:(rand()-.5)*2.92,w:.41,d:.41})
   }
+  function buildV3Ground(layout){
+    const {halfX:bx,halfZ:bz,w,d}=layout.bounds
+    const pal=layout.biome.palette
+    const cell=2
+    const c=document.createElement('canvas')
+    c.width=w*cell;c.height=d*cell
+    const g=c.getContext('2d')
+    const tones=[pal.bank,pal.low,pal.base,pal.high,pal.cliff]
+    for(let z=-bz;z<=bz;z++){
+      const py=(z+bz)*cell
+      for(let x=-bx;x<=bx;x++){
+        const px=(x+bx)*cell
+        const t=layout.tierAt(x,z)
+        g.fillStyle=tones[t]||pal.base
+        g.fillRect(px,py,cell,cell)
+        if(t>=3){
+          const tn=layout.tierAt(x,z-1),tw=layout.tierAt(x-1,z),ts=layout.tierAt(x,z+1)
+          if(t===4&&ts<4){
+            g.fillStyle='rgba(54,42,30,0.34)'
+            g.fillRect(px,py,cell,cell)
+          }else if(tn<t||tw<t){
+            g.fillStyle=t===4?'rgba(48,38,28,0.28)':'rgba(92,74,50,0.18)'
+            g.fillRect(px,py,cell,Math.max(1,cell*0.55))
+          }
+        }
+      }
+    }
+    return c
+  }
+  function buildV3Peaks(bounds){
+    const bx=bounds.halfX??bounds.x??68,bz=bounds.halfZ??bounds.z??55
+    const out=[]
+    let s=91823+bx*37+bz*73
+    const r=()=>(s=Math.imul(s,16807)%2147483647)/2147483647
+    for(const k of sides){
+      for(let x=-bx-46;x<bx+52;x+=7+r()*5){
+        if(Math.abs(x)>9)out.push({x,z:k*(bz+14+r()*12),w:18,d:12,kind:'hill'})
+      }
+      for(let z=-bz-14;z<bz+26;z+=7+r()*5){
+        if(Math.abs(z)>11)out.push({x:k*(bx+14+r()*9),z,w:17,d:14,kind:'hill'})
+      }
+    }
+    return out
+  }
   function readTerrain(){
     marks=terrain.marks
     revision=terrain.revision
-    river.length=land.length=0
+    river.length=land.length=v3Tribs.length=0
     for(const item of marks){
-      if(item.kind==='river'){river.push(item);continue}
+      if(item.kind==='river'){
+        river.push(item)
+        if(terrain.isV3&&item.label==='雪融溪')v3Tribs.push(item)
+        continue
+      }
       // 只切分长墙，田地等地物一直沿用当前地籍的对象。
       if(item.kind!=='wall'||Math.max(item.w,item.d)<6){land.push(item);continue}
       const axis=item.w>item.d?'x':'z',span=axis==='x'?'w':'d'
@@ -29,7 +77,18 @@ function countyIllustration(canvas,terrain,cam) {
       for(let i=0;i<n;i++)land.push({...item,[span]:width,[axis]:item[axis]+(i+.5-n/2)*width})
     }
     river.sort((a,b)=>a.z-b.z)
-    for(let i=0;i<walkers.length;i+=terrain.frontier?5:1)land.push(walkers[i])
+    if(terrain.isV3&&terrain.countyMap){
+      v3Peaks=buildV3Peaks(terrain.bounds)
+      if(v3GroundRev!==revision){
+        if(v3Ground){v3Ground.width=v3Ground.height=0}
+        v3Ground=buildV3Ground(terrain.countyMap)
+        v3GroundRev=revision
+      }
+    }else{
+      v3Peaks=[]
+      if(v3Ground){v3Ground.width=v3Ground.height=0;v3Ground=null;v3GroundRev=-1}
+      for(let i=0;i<walkers.length;i+=terrain.frontier?5:1)land.push(walkers[i])
+    }
   }
 
   // 纸纹固定在纸面。用一张小纹理重复铺底，转向时不重新生成随机数。
@@ -56,7 +115,7 @@ function countyIllustration(canvas,terrain,cam) {
     last=''
     release()
     if(marks!==terrain.marks||revision!==terrain.revision)readTerrain()
-    records=[...land,...peaks]
+    records=[...land,...(terrain.isV3?v3Peaks:peaks)]
     const grid=new Map(items.map(item=>[item.z*1000+item.x,item.tool]))
     for(const item of items){
       const {tool:kind,x,z}=item
@@ -98,13 +157,41 @@ function countyIllustration(canvas,terrain,cam) {
   // 地物使用相机的同一组投影基向量，旋转院落时同时旋转檐口和门窗。
   let dx,dz,tx,tz
   function local(item,angle){
-    const [x,y]=cam.screen(item.x,item.z), c=Math.cos(angle),s=Math.sin(angle)
+    const b=terrain.countyMap?.bounds
+    const elev=terrain.isV3&&terrain.countyMap&&item.kind!=='river'&&b&&Math.abs(item.x)<=b.halfX&&Math.abs(item.z)<=b.halfZ?Math.max(0,terrain.countyMap.heightAt(item.x,item.z)):0
+    const [x,y]=cam.screen(item.x,item.z,elev), c=Math.cos(angle),s=Math.sin(angle)
     const ax=dx*c-dz*s,az=dx*s+dz*c,bx=tx*c-tz*s,bz=tx*s+tz*c
     return (u,v,h=0)=>[x+u*ax+v*az,y+u*bx+v*bz-h*rise]
   }
   const corners=(p,w,d,y=0)=>[p(-w,-d,y),p(w,-d,y),p(w,d,y),p(-w,d,y)]
 
   function water(){
+    if(terrain.isV3&&terrain.countyMap){
+      const layout=terrain.countyMap,pal=layout.biome.palette
+      const bz=layout.bounds.halfZ??55
+      const samples=[]
+      for(let z=-bz-80;z<=bz+80;z+=3)samples.push({z,x:layout.riverX(z),hw:layout.riverWidthAt(z)})
+      const layers=[
+        [1.18,pal.bank],[1.04,'#93b7ac'],[.86,pal.water],[.46,'#5a8d8e48']
+      ]
+      for(const [mult,color] of layers){
+        const left=samples.map(s=>cam.screen(s.x-s.hw*mult,s.z))
+        const right=samples.map(s=>cam.screen(s.x+s.hw*mult,s.z)).reverse()
+        path(left.concat(right),color)
+      }
+      for(let i=0;i<v3Tribs.length;i++){
+        const m=v3Tribs[i],p=local(m,0)
+        path(corners(p,.58,.58),pal.water)
+      }
+      if(clock!==0){
+        for(let i=1;i<samples.length;i++){
+          const a=samples[i-1],b=samples[i],v=(clock*.42+i*.19)%1,off=Math.sin(i*34)*a.hw*.42
+          const pt=t=>cam.screen(a.x+(b.x-a.x)*t+off,a.z+(b.z-a.z)*t)
+          line(pt(v),pt(v+.34),'#e2f0d68c',Math.max(.72,.039*scale))
+        }
+      }
+      return
+    }
     if(!river.length)return
     const section=(m,k)=>cam.screen(m.x+m.w*.5*k,m.z)
     const channel=[{...river[0],z:-240},...river,{...river[river.length-1],z:240}]
@@ -122,7 +209,15 @@ function countyIllustration(canvas,terrain,cam) {
   function surface(item,p,w,d){
     const kind=item.kind
     if(item.front&&kind==='pond')return pond(p,w,d)
-    if(item.front&&kind==='road'){
+    if(terrain.isV3&&kind==='road'){
+      path(corners(p,w+.03,d+.03),'#dfc497')
+      if(detail&&w*d>.5)for(let i=0;i<Math.min(18,Math.ceil(w*d*.8));i++){
+        const x=(rand()-.5)*w*1.7,z=(rand()-.5)*d*1.7
+        line(p(x,z),p(x+.04+rand()*.12,z),'#aa784952',stroke(.035))
+      }
+      return
+    }
+    if(!terrain.isV3&&item.front&&kind==='road'){
       // 两条驿道的格边与原有郊野路口相距半格，只在交接处续画车辙。
       if(item.w===49)w+=.5
       if(item.d===19){p=shift(p,-Math.sign(item.z)*.25,0);w+=.25}
@@ -1253,11 +1348,33 @@ function countyIllustration(canvas,terrain,cam) {
       plaque(f,label,height+.164,.533)
     }
   }
+  function beacon(p,w,d){
+    const r=Math.min(w,d)*.72
+    block(p,r,r,0,.45,'#a68e72')
+    block(p,r*.84,r*.84,.45,2.05,'#c99c6e')
+    block(p,r*.92,r*.92,2.5,.28,'#8f785f')
+    for(const sx of sides)for(const sz of sides)block(shift(p,sx*r*.68,sz*r*.68),.22,.22,2.78,.32,'#b88c5e')
+    spot(p(0,0,2.92),scale*.28,scale*.16,'#3a2e28')
+    spot(p(0,0,3.02),scale*.18,scale*.2,'#c74d2c')
+    standard(shift(p,r*.45,0),red,4.05,1)
+  }
+  function cliffRock(p,w,d){
+    const tone=terrain.countyMap?.biome?.palette?.cliff||'#85725e'
+    const r=Math.max(w,d)*.85,h=Math.max(1.6,r*1.15)
+    path([p(-r,.4*d,0),p(-r*.45,-.3*d,h),p(r*.35,-.2*d,h*.92),p(r,.45*d,0)],tint(p(0,0,h),p(0,0,0),tone,'#594d42'),ink,stroke(.03))
+    path([p(-r*.45,-.3*d,h),p(0,.1*d,h*.55),p(r*.35,-.2*d,h*.92)],'#d9c5a644')
+    line(p(-r*.45,-.3*d,h),p(r*.35,-.2*d,h*.92),'#3f352d',stroke(.04))
+  }
   function settlement(item,p,w,d){
     const {kind}=item
     if(kind==='wall'||kind==='gate')return defence(item,p,w,d)
     if(kind==='tree')return tree(p,.655)
     if(kind==='rock')return stones(p)
+    if(kind==='hill')return hill(p,Math.max(w,d),.9)
+    if(kind==='cliff')return cliffRock(p,w,d)
+    if(kind==='beacon')return beacon(p,w,d)
+    if(['house','shop','inn','temple','store','camp','mill'].includes(kind)||(kind==='yamen'&&item.label!=='里正草堂'))
+      return structure(item,p,w,d,true)
     spot(p(.098,.062),scale*w*.92,scale*d*.514,'#b38b6030')
     path(corners(shift(p,.134,.105),w*.755,d*.586),shadow)
     if(detail){
@@ -1273,9 +1390,9 @@ function countyIllustration(canvas,terrain,cam) {
     else if(kind==='tent')ragTent(p)
     else if(kind==='stall')ragStall(p)
   }
-  function structure(item,p,w,d){
+  function structure(item,p,w,d,skipFront=false){
     const {kind,label=''}=item
-    if(item.front)return settlement(item,p,w,d)
+    if(item.front&&!skipFront)return settlement(item,p,w,d)
     if(kind==='walker'){
       if(scale<10)return
       const [x,y]=p(0,0),r=(.115+.04*rand())*scale
@@ -1450,16 +1567,19 @@ function countyIllustration(canvas,terrain,cam) {
       if(shop)storefront(p,w,d,front,label||'商铺',floors===2,item.tool==='shop'&&item.private)
     }
     if(kind==='mill'){
-      animated=true
+      if(clock!==0)animated=true
       if(layers)layer(item)
       else wheel(item)
     }
   }
   function wheel(item){
-    const center=cam.screen(item.x-2.62,item.z,1.17)
+    const v3=terrain.isV3&&terrain.countyMap
+    const offX=v3?(item.rotation===1?1.85:-1.85):-2.62
+    const baseY=v3?Math.max(0,terrain.countyMap.heightAt(item.x,item.z))+1.05:1.17
+    const center=cam.screen(item.x+offX,item.z,baseY)
     const rim=j=>{
       const a=clock*.53+j*tau/15
-      return cam.screen(item.x-2.62,item.z+Math.sin(a)*1.08,1.17+Math.cos(a)*1.08)
+      return cam.screen(item.x+offX,item.z+Math.sin(a)*1.08,baseY+Math.cos(a)*1.08)
     }
     for(let i=0;i<15;i++){
       line(center,rim(i),wood,Math.max(.7,.049*scale))
@@ -1495,7 +1615,7 @@ function countyIllustration(canvas,terrain,cam) {
     season=tintName||''
     // 低配设备只在镜头、营造物或水纹变化时重画。
     const {x,z,size,a,p}=cam.view
-    const signature=[season,innerWidth,innerHeight,devicePixelRatio,x,z,size,a,p,moving,seconds===0].join('/')
+    const signature=[terrain.revision,season,innerWidth,innerHeight,devicePixelRatio,x,z,size,a,p,moving,seconds===0].join('/')
     if(signature===last&&(!animated||Math.floor(seconds*9)===Math.floor(clock*9)))return
     const cache=signature===last&&animated&&!moving&&seconds!==0
     if(!cache)release()
@@ -1515,11 +1635,31 @@ function countyIllustration(canvas,terrain,cam) {
     rise=origin[1]-cam.screen(0,0,1)[1]
     ctx.fillStyle=tint([0,0],[innerWidth*.52,innerHeight],'#f2dfba','#e8c99c')
     ctx.fillRect(0,0,innerWidth,innerHeight)
+    if(terrain.isV3&&v3Ground&&terrain.countyMap){
+      const b=terrain.countyMap.bounds
+      ctx.save()
+      ctx.transform(dx,tx,dz,tz,origin[0],origin[1])
+      ctx.drawImage(v3Ground,-b.halfX-.5,-b.halfZ-.5,b.w,b.d)
+      ctx.strokeStyle='#7a634688'
+      ctx.lineWidth=Math.max(.25,1.2/Math.max(1,scale))
+      ctx.strokeRect(-b.halfX-.5,-b.halfZ-.5,b.w,b.d)
+      ctx.restore()
+    }
     // 水纹和磨轮之外的笔触静止，在城内近看无需周期性重画。
-    animated=river.some(m=>{
-      const [u,v]=cam.screen(m.x,m.z), pad=(m.w+1)*scale
-      return u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad
-    })
+    if(seconds===0)animated=false
+    else if(terrain.isV3&&terrain.countyMap){
+      const layout=terrain.countyMap,bz=layout.bounds.halfZ??55
+      animated=false
+      for(let rz=-bz;rz<=bz;rz+=4){
+        const [u,v]=cam.screen(layout.riverX(rz),rz),pad=(layout.riverWidthAt(rz)+2)*scale
+        if(u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad){animated=true;break}
+      }
+    }else{
+      animated=river.some(m=>{
+        const [u,v]=cam.screen(m.x,m.z), pad=(m.w+1)*scale
+        return u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad
+      })
+    }
     water()
     if(layers)return composite()
     if(cache){layers=[];layer()}

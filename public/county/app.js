@@ -3,7 +3,7 @@
 function openCounty(){
   const $=selector=>document.querySelector(selector);
   const canvas=$('#landscape'),folio=$('#folio'),info=$('#info');
-  const terrain=countyTerrain(),cam=countyView();
+  const terrain=countyTerrain(),cam=countyView(()=>terrain.bounds);
   const primary=countyGraphics(canvas,terrain,cam);
   let graphics=primary,illustration;
   const governing=!!globalThis.Reign&&(document.body.hasAttribute('data-reign')||new URLSearchParams(location.search).has('play'));
@@ -170,7 +170,7 @@ function openCounty(){
     else if(ui.tool==='bridge')fly(sights.ford);
     else{
       const choices=['plot','field','plain'];
-      if(countyDistrict(cam.view)===sights[choices[plotNo%3]][0])plotNo++;
+      if(countyDistrict(cam.view,terrain)===sights[choices[plotNo%3]][0])plotNo++;
       fly(sights[choices[plotNo++%3]]);
     }
   };
@@ -237,9 +237,24 @@ function openCounty(){
   }
   $('#help').onclick=help;
   $('#file').onclick=()=>{
+    const cm=globalThis.CountyMap;
+    const cur=terrain.isV3&&terrain.countyMap?terrain.countyMap.config:{biome:'oasis',size:'standard',seed:1731,walled:false};
+    const mapSection=!governing&&cm?'<div style="margin-top:16px;padding-top:12px;border-top:1px solid #b8925c80">'+
+      '<p style="margin:0 0 8px"><b>全县新图</b>'+(terrain.isV3?'（当前：'+terrain.countyMap.biome.name+' · '+cm.sizes[cur.size].name+' · #'+cur.seed+'）':'（切换为程序化全县地形）')+'</p>'+
+      '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;font:14px/1.4 system-ui,sans-serif;color:#564432">'+
+        '<label style="display:grid;gap:3px">地貌<select id="cmBiome" style="padding:5px;border:1px solid #9a825c;background:#fff8e6;color:#362b21;font:inherit">'+
+          cm.biomes.map(b=>'<option value="'+b.id+'"'+(b.id===cur.biome?' selected':'')+'>'+b.name+'</option>').join('')+'</select></label>'+
+        '<label style="display:grid;gap:3px">规制<select id="cmSize" style="padding:5px;border:1px solid #9a825c;background:#fff8e6;color:#362b21;font:inherit">'+
+          Object.values(cm.sizes).map(s=>'<option value="'+s.id+'"'+(s.id===cur.size?' selected':'')+'>'+s.name+'</option>').join('')+'</select></label>'+
+        '<label style="display:grid;gap:3px">图号<input id="cmSeed" type="number" min="1" max="999999" step="1" value="'+cur.seed+'" style="width:100%;padding:5px;border:1px solid #9a825c;background:#fff8e6;color:#362b21;font:inherit"></label>'+
+      '</div>'+
+      '<label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;font:14px/1.4 system-ui,sans-serif;color:#564432"><input id="cmWalled" type="checkbox"'+(cur.walled?' checked':'')+'>含初始城垣</label>'+
+      '<div class="fileactions" style="margin-top:10px"><button class="action primary" id="cmGenerate">生成全县新图</button>'+
+        (terrain.isV3?'<button class="action" id="cmRestore">恢复经典旧城</button>':'')+'</div></div>':'';
     modal('营造图册','<p>本县已有 <b>'+model.items().length+'</b> 处自建地物。'+
       (work.warning()||'改动自动保存于当前浏览器。')+'</p><p>换设备前请先导出。读入图册会替换当前工程，可用撤销恢复。</p>'+
-      '<footer><button class="action primary" id="export">导出图册</button><button class="action" id="import">读入图册</button><button class="action" id="clear">清空自建</button></footer>');
+      '<footer><button class="action primary" id="export">导出图册</button><button class="action" id="import">读入图册</button><button class="action" id="clear">清空自建</button></footer>'+
+      mapSection);
     $('#export').onclick=()=>{
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([work.file()],{type:'application/json'}));
@@ -249,12 +264,37 @@ function openCounty(){
     $('#clear').onclick=()=>{
       modal('清空自建工程','<p>保留原有城镇与郊野，移除全部自建地物。刷新前可撤销。</p><footer><button class="action" id="cancel">取消</button><button class="action primary" id="confirm">确认清空</button></footer>');
       $('#cancel').onclick=()=>folio.close();
-      $('#confirm').onclick=()=>read('{"version":1,"buildings":[]}','已清空自建工程');
+      const empty=terrain.isV3&&terrain.countyMap?JSON.stringify({version:3,map:terrain.countyMap.config,zones:work.zones?.()||{},buildings:[]}):'{"version":1,"buildings":[]}';
+      $('#confirm').onclick=()=>read(empty,'已清空自建工程');
     };
+    if(!governing&&cm){
+      $('#cmGenerate').onclick=()=>{
+        const seed=Number($('#cmSeed').value);
+        if(!Number.isInteger(seed)||seed<1||seed>999999){notify('图号须为 1 至 999999 的整数');return}
+        const cfg={biome:$('#cmBiome').value,size:$('#cmSize').value,seed,walled:!!$('#cmWalled').checked};
+        terrain.setCountyMap(cfg);
+        model.restore([]);
+        work.clearHistory?.();
+        work.save?.();
+        sync();
+        fly(sights.city||[terrain.countyMap.biome.name+'全境',0,2,46,.25,.88]);
+        notify('已生成 '+terrain.countyMap.biome.name+'全县舆图 · #'+seed);
+      };
+      if(terrain.isV3)$('#cmRestore').onclick=()=>{
+        terrain.setCountyMap(null);
+        model.restore([]);
+        work.clearHistory?.();
+        work.save?.();
+        sync();
+        fly(sights.gate);
+        notify('已恢复经典旧城');
+      };
+    }
   };
   function read(json,success){
     folio.close();
     if(!work.load(json)){notify('图册无效，当前工程已保留');return}
+    cam.move(0,0);
     sync();notify(work.warning()||success);
   }
   $('#upload').onchange=async e=>{
@@ -299,7 +339,7 @@ function openCounty(){
     const active=now<activeUntil;
     if(changed){
       plans=controls.preview();hint(plans);
-      $('#district').textContent=countyDistrict(cam.view);
+      $('#district').textContent=countyDistrict(cam.view,terrain);
       $('#needle').style.transform='rotate('+cam.view.a+'rad)';
       atlas.draw(ui.tool,plans);
       reign?.drawRoute();

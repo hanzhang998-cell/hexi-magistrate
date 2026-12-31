@@ -67,7 +67,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       <p class="premise"></p>
       <div class="begin">${cont?btn('load:auto','继续任职','primary'):''}${btn('start','执印赴任',cont?'':'primary')}${btn('import','读入存档')}</div>
       <div class="dm-sample">${btn('campaign','六曹试局　·　接掌河西 ›')}${btn('intro','玩法与难度')}</div>
-      <div class="front-options">${btn('pioneer','荒村勘图 ›')}${btn('livelihood','民生试局 ›')}${btn('neighborhood','街坊试局 ›')}${btn('trials','城建试局 ›','trial-link')}</div>
+      <div class="front-options">${btn('pioneer','荒村勘图 ›')}${btn('county','全县新图 ›')}${btn('livelihood','民生试局 ›')}${btn('neighborhood','街坊试局 ›')}${btn('trials','城建试局 ›','trial-link')}</div>
       <small>G 六曹　·　L 民生　·　H 户籍　·　空格行时</small>
     </div>`;
     const update=()=>{
@@ -164,7 +164,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     }catch{key=normal;message('无法开局','请查验民生试局的存档。')}
   }
   function display(next){
-    terrain.setFrontier(next.s.frontier);ReignSeason.sync(next.s);
+    if(next.s.map)terrain.setCountyMap(next.s.mapLayout||next.s.map,next.s.plan?.cleared||[]);
+    else terrain.setFrontier(next.s.frontier);
+    ReignSeason.sync(next.s);
     if(!model.restore(next.model.items()))throw Error('建设地籍无法复原');
     sync(next.s);
   }
@@ -176,12 +178,13 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     memory=ReignHistory.at(game,years[index],terrain.kind);
     display(memory);
     const past=memory.s;
+    const place=past.map?(globalThis.CountyMap?.biomeById[past.map.biome]?.name||past.map.biome):'';
     document.body.classList.add('recalling');
     $('#rewind').hidden=false;
     $('#rewind').innerHTML='<div>'+btn('past','‹ 上年','',index===0?'disabled':'')+
       '<strong>'+(index?'第 '+past.year+' 年末':'上任之初')+'</strong>'+
       btn('later','次年 ›','',index===years.length-1?'disabled':'')+btn('present','回到当下')+
-      '</div><small>旧影 · '+past.homes+' 户　自建 '+(model.items().length-(past.privateWorks?.lots.length||0))+' 处'+(past.living?'　民建 '+past.privateWorks.lots.length+' 处':'')+'　'+ReignCity.level(past).name+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
+      '</div><small>旧影 · '+past.homes+' 户　自建 '+(model.items().length-(past.privateWorks?.lots.length||0))+' 处'+(past.living?'　民建 '+past.privateWorks.lots.length+' 处':'')+'　'+ReignCity.level(past).name+(place?' · '+place:'')+(past.frontier?' · '+ReignFrontier.levels[past.frontier.stage]:'')+'　得水 '+past.irrigated+' 户　库银 '+past.money+' 两</small>';
   }
   function present(){
     memory=null;
@@ -198,6 +201,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(s.review||s.ending)show('career');
     else if(ReignDomains.locked(s))domains.open('border');
     else if(s.frontier)fly([sights.city[0],0,1,s.frontier.stage?(s.frontier.ring==='inner'?36:55):29,.29,.83]);
+    else if(s.map)fly([sights.city[0],0,2,s.map.walled?46:34,.27,.85]);
     else if(cam.view.x!==sights.gate[1]||cam.view.z!==sights.gate[2]||cam.view.name!==sights.gate[0])fly(sights.gate);
   }
   // 文件结构完好也可能含有失效政令。先完整重演备份，确认后才恢复对应档位。
@@ -342,7 +346,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       const f=JSON.parse(raw);
       if(Number.isSafeInteger(f.ticks)&&Object.hasOwn(Reign.stories,f.scenario)){
         const site=f.version==='hexi-reign-2'?ReignFrontier.init(f.scenario,f):null;
-        const place=(site?' · '+FrontierMap.sites[site.site].name+' '+site.seed:'')+(f.journal?.some(r=>r[1]==='living'&&r[2]==='register')?' · 立籍':'');
+        const v3=f.version==='hexi-reign-3'&&f.map?((globalThis.CountyMap?.biomeById[f.map?.biome]?.name||f.map?.biome||'')+' · '+(globalThis.CountyMap?.sizes[f.map?.size]?.name||f.map?.size||'')+' '+(f.map?.seed??'')):'';
+        const place=(v3?' · '+v3:site?' · '+FrontierMap.sites[site.site].name+' '+site.seed:'')+(f.journal?.some(r=>r[1]==='living'&&r[2]==='register')?' · 立籍':'');
         return Reign.stories[f.scenario][0]+place+' · 已过 '+f.ticks+' 天';
       }
     }catch{}
@@ -517,7 +522,14 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     else if(id==='past')recall(yearIndex-1);
     else if(id==='later')recall(yearIndex+1);
     else if(id==='present')present();
-    else if(id==='start'||id==='pioneer'){
+    else if(id==='county'){
+      const storySelect=$('#story'),originSelect=$('#origin');
+      const story=storySelect&&Object.hasOwn(Reign.stories,storySelect.value)?storySelect.value:'town';
+      let origin=originSelect?.value||'random';
+      if(origin==='random')origin=Object.keys(Reign.origins)[Math.floor(Math.random()*Object.keys(Reign.origins).length)];
+      if(!Object.hasOwn(Reign.origins,origin))origin='scholar';
+      return frontier.surveyV3(story,origin);
+    }else if(id==='start'||id==='pioneer'){
       if(id==='pioneer'){
         if(!ReignFrontier.starts($('#story').value))$('#story').value='ruins';
         $('#story').onchange();
@@ -540,7 +552,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     else if(id==='export'){
       const a=document.createElement('a');
       a.href=URL.createObjectURL(new Blob([game.file()],{type:'application/json'}));
-      const place=s.frontier?FrontierMap.sites[s.frontier.site].name+s.frontier.seed+'-':'';
+      const place=s.map?(globalThis.CountyMap?.biomeById[s.map.biome]?.name||s.map.biome)+'-'+(globalThis.CountyMap?.sizes[s.map.size]?.name||s.map.size)+'-'+s.map.seed+'-':s.frontier?FrontierMap.sites[s.frontier.site].name+s.frontier.seed+'-':'';
       a.download='河西守令-'+place+date()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
     }else if(id==='close')folio.close();
     else if(id==='next'){folio.close();speed=elapsed=0;advance(360)}

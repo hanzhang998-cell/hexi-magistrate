@@ -14,8 +14,9 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
   const line=v=>'<div class="bh-line">'+v+'</div>';
   const btn=(cmd,label,cls='',disabled=false)=>'<button class="bh-btn '+cls+'" data-civic="'+cmd+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
   const pick=(cmd,label,active)=>btn(cmd,label,active?'bh-on':'');
+  const bOf=()=>{const b=state?.map?.bounds;return {x:b?.halfX??b?.x??68,z:b?.halfZ??b?.z??55}};
   const clamp=(n,v)=>Math.min(v,Math.max(-v,n));
-  const page=(x,z)=>({x:clamp(Math.round(x),68),z:clamp(Math.round(z),55)});
+  const page=(x,z)=>{const b=bOf();return {x:clamp(Math.round(x),b.x),z:clamp(Math.round(z),b.z)}};
   const at=(v,p)=>v.x===p.x&&v.z===p.z;
   const dot=k=>'<i class="cv-dot" style="background:'+tones[k]+'"></i>';
   const types=Object.keys(tones);
@@ -100,8 +101,9 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
   }
   function available(kind){
     if(!stock){
+      const b=bOf();
       stock=Object.fromEntries(types.map(k=>[k,[]]));
-      for(let z=-55;z<=55;z++)for(let x=-68;x<=68;x++){
+      for(let z=-b.z;z<=b.z;z++)for(let x=-b.x;x<=b.x;x++){
         const c=T.cell(state,x,z);
         if(!c.blocked||c.kind==='army'&&!c.tool&&!c.ground)stock[c.kind].push(c);
       }
@@ -118,7 +120,7 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
     return btn((f?'farmer:'+f.field:'person:'+v.id),p.owner+' · 第 '+p.id+' 户 ↗','cv-link');
   }
   function quote(){
-    const cells=C.parcel(selected.x,selected.z,size);
+    const cells=C.parcel(selected.x,selected.z,size,bOf());
     return cells?T.quote(state,cells,method):{ok:false,reason:'选区超出本县边界，请移动中心。'};
   }
   function plot(){
@@ -172,7 +174,8 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
   }
   function map(){
     const canvas=$('#cv-map'),ctx=canvas.getContext('2d'),W=canvas.width,H=canvas.height;
-    const k=[6.4,14.5,30][zoom],g=game(),city=ReignCity.level(state);
+    const mb=bOf(),k=zoom===0&&state.map?Math.min(6.4,Math.min(W/(mb.x*2+8),H/(mb.z*2+8))):[6.4,14.5,30][zoom];
+    const g=game(),city=ReignCity.level(state);
     const orig=()=>({a:W/2-center.x*k,b:H/2-center.z*k});
     const points=e=>{
       const r=canvas.getBoundingClientRect();
@@ -188,8 +191,8 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
       const {a,b}=orig();
       ctx.save();ctx.translate(a,b);ctx.scale(k,k);
       const box=(p,w,d,stroke)=>ctx[stroke?'strokeRect':'fillRect'](p.x-w/2,p.z-d/2,w,d);
-      const l=Math.max(-68,Math.floor(-a/k)),r=Math.min(68,Math.ceil((W-a)/k));
-      const u=Math.max(-55,Math.floor(-b/k)),v=Math.min(55,Math.ceil((H-b)/k));
+      const l=Math.max(-mb.x,Math.floor(-a/k)),r=Math.min(mb.x,Math.ceil((W-a)/k));
+      const u=Math.max(-mb.z,Math.floor(-b/k)),v=Math.min(mb.z,Math.ceil((H-b)/k));
       for(let z=u;z<=v;z++)for(let x=l;x<=r;x++){
         const p=T.cell(state,x,z),f=grounds[p.ground]||grounds[p.tool];
         ctx.fillStyle=f||(layer==='price'?prices[Math.min(8,p.price)-1]:tones[p.kind]);
@@ -212,7 +215,8 @@ function civicDesk({game,modal,folio,fly,cam,change,advance,endBuild,plan,pause,
       box({x:0,z:0},2*city.x+1,2*city.z+1,true);ctx.setLineDash([]);
       if(zoom===0){
         ctx.textAlign='center';ctx.font='bold '+26/k+'px serif';ctx.lineWidth=6/k;ctx.strokeStyle='#f8e6bf';ctx.fillStyle='#533e2a';
-        for(const [x,z,title] of [[-42,-21,'西郊'],[17,-45,'东渠'],[54,3,'桥头村'],[54,42,'柳湾村']]){
+        const labels=state.map&&Array.isArray(state.mapLayout?.villages)?[[0,-3,'县城'],...state.mapLayout.villages.map(v=>[v.x,v.z-3,v.name])]:[[-42,-21,'西郊'],[17,-45,'东渠'],[54,3,'桥头村'],[54,42,'柳湾村']];
+        for(const [x,z,title] of labels){
           ctx.strokeText(title,x,z);ctx.fillText(title,x,z);
         }
       }
