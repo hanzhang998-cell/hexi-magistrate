@@ -1,9 +1,18 @@
 'use strict';
 const {app,BrowserWindow,ipcMain,session,shell,dialog}=require('electron');
 const path=require('node:path');
-const {pathToFileURL}=require('node:url');
+const {fileURLToPath,pathToFileURL}=require('node:url');
+const realpath=require('node:fs').realpathSync.native;
 const {storage}=require('./files.cjs');
-const html=path.join(__dirname,'index.html'),url=pathToFileURL(html).href;
+const html=realpath(path.join(__dirname,'index.html')),url=pathToFileURL(html).href;
+// 短目录名、空格与非 ASCII 字符在 Chromium 和 Node 中可能有不同的 URL 写法。
+function isGamePage(source){
+  if(source===url)return true;
+  try{
+    const file=new URL(source);
+    return file.protocol==='file:'&&!file.host&&!file.search&&!file.hash&&realpath(fileURLToPath(file))===html;
+  }catch{return false}
+}
 app.setName('河西守令');
 // Windows 的已知文件夹不一定随 APPDATA 环境变量变化。允许在离线复测中显式隔离用户目录。
 const override=app.commandLine.getSwitchValue('user-data-dir');
@@ -21,7 +30,7 @@ else{
   app.whenReady().then(async()=>{
     const dir=path.join(app.getPath('userData'),'saves');
     const saves=storage(dir);
-    const allowed=e=>win&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&e.senderFrame.url===url;
+    const allowed=e=>win&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&isGamePage(e.senderFrame.url);
     for(const [channel,handler] of Object.entries({'slot-read':saves.read,'slot-write':saves.write,'slot-recovered':saves.recovered,
         'slot-backup':saves.backup,'slot-recover':saves.recover})){
       ipcMain.on(channel,(e,...args)=>{

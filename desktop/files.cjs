@@ -33,13 +33,16 @@ function storage(dir){
       const raw=fs.readFileSync(file,'utf8');return valid(raw)?raw:null;
     }catch{return null}
   };
-  function publish(file,raw){
+  function stage(file,raw){
     const staging=file+'.part';
     // 独占新文件，避免跟随目录中残留的软链接。先冲刷临时文件，再同目录改名。
     if(fs.lstatSync(staging,{throwIfNoEntry:false})?.isFile())fs.unlinkSync(staging);
     const fd=fs.openSync(staging,'wx',0o600);
     try{fs.writeFileSync(fd,raw);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
-    fs.renameSync(staging,file);
+    return staging;
+  }
+  function publish(file,raw){
+    fs.renameSync(stage(file,raw),file);
   }
   function backup(k){
     const dest=name(k);
@@ -68,8 +71,10 @@ function storage(dir){
     try{
       const prev=read(k);
       if(prev===raw)return load(dest)===raw;
+      // 新卷写满后才轮换旧卷，磁盘已满或临时路径被占用时原备份不动。
+      const staging=stage(dest,raw);
       if(prev)publish(dest+'.bak',prev);
-      publish(dest,raw);return true;
+      fs.renameSync(staging,dest);return true;
     }catch{return false}
   }
   function recover(k,raw){

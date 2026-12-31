@@ -106,6 +106,12 @@ async function crash(){
     await btn('start');assert.equal(await money(),'1280');
     await p.keyboard.press('g');await tab('industry');
     await p.click('[data-d-act="order:wheat"]');assert.equal(await money(),'1279');
+    if(!fs.existsSync(file)){
+      console.log('主页面',p.url(),'预加载与写盘',await p.evaluate(()=>[!!window.hexiFiles,window.hexiFiles?.read('hexi.reign.v1.auto')]));
+      console.log('桌面路径',await app.evaluate(({app,BrowserWindow})=>[app.getAppPath(),app.getPath('userData'),BrowserWindow.getAllWindows()[0].webContents.mainFrame.url]));
+      console.log('存档目录',fs.readdirSync(path.dirname(file)));
+      throw Error('首日政令未写入桌面用户档');
+    }
     assert.equal(data().journal.at(-1)[2],'order:wheat');
     const original=raw();
     await stop();cleanup(path.dirname(first));
