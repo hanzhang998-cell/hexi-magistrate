@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       draft:
-        description: Optional existing pre-release draft tag for the tested main commit
+        description: Optional matching prerelease draft, rc on main or dev on dev/simulation
         type: string
         required: false
   push:
@@ -61,7 +61,7 @@ jobs:
           node tests/pc-assets.cjs --dist
           npm test
       - name: Retain only the tested archive
-        if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/simulation')
         uses: actions/upload-artifact@v7
         with:
           name: pc-${{ runner.os }}
@@ -71,7 +71,7 @@ jobs:
           if-no-files-found: error
   stage:
     needs: native
-    if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/simulation')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -92,7 +92,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.draft }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/heads/main) [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || exit 1 ;;
+            refs/heads/dev/simulation) [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-dev\.[0-9]+$ ]] || exit 1 ;;
+            *) exit 1 ;;
+          esac
           gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .isPrerelease and .targetCommitish==$sha'
           cp docs/pc/hexi-pc.zip packages/HexiMagistrate-Web.zip
           cd packages
