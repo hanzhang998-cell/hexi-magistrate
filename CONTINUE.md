@@ -2,13 +2,14 @@
 
 开发目标是 Steam 离线单机。当前可用 PC 浏览器单文件和桌面候选包，尚未上架。
 
-## 当前接续点 · PC 城镇家族版 1.3.0-dev.2
+## 当前接续点 · PC 分业共学版 1.3.0-dev.3
 
-分支 `dev/simulation`，城镇代码 `c79e014`，上版世情簿 `8527aef`。先读[城镇接续与验收](docs/simulation/城镇接续.md)、[试玩说明](docs/simulation/试玩指南.md)、[世情簿 S1 至 S6](docs/simulation/执行计划.md)。从标题页选「世情试局 → 老坊迎亲 / 曹家接业」。
+开发分支 `dev/simulation`，游戏代码与试玩包 `6c5b4d9`，起点 `d340261`。先看[分业共学验收与接口](docs/simulation/分业共学.md)、[试玩指南](docs/simulation/试玩指南.md)、[城镇家族](docs/simulation/城镇接续.md)和[世情簿](docs/simulation/执行计划.md)。标题页新增「世情试局 → 马家分业 / 同窗共读」。
 
-- 反重力维护 `dev/map-overhaul`。本分支沿用原地图，按户号接入住址、地契、就业和教育。与地图分支 `5c0d3d0` 的试合并通过，未向地图分支或主线写入。后续地图变更仍需重新核对。
-- 正式界面新任经 `setWorld` 顺序开世情簿、城镇家谱，读档直接走 `enterWorld`。保留旧任的重放路径，脚本新局需显式调用 `g.act('society','open')` 和 `g.act('society','town:open')`。不要在底层 `Reign.campaign` 中自动补命令。
-- 变更后按需重建 `npm run samples:town`，保留四份原世情样档的旧版校验值。运行 `npm test`、`npm run test:town:years` 和两种画面实测。用 `python3 scripts/package-society.py` 打包。见[双平台原生验收](https://github.com/hanzhang998-cell/hexi-magistrate/actions/runs/52893244228)。
+- 新任由 `public/reign/ui.js` 的 `setWorld` 依次发出 `society` 的 `open`、`town:found`、`town:family`。旧任、备份、试局由 `enterWorld` 按原命令恢复。保留旧版 `town:open` 的单工契和单学籍语义，已有城镇册可追加 `town:family`。切勿在 `Reign.campaign` 自动升级。
+- 工号和学号都是各自账册的键。跨册互查传 `{house,mid}`，或先读 `TownFamily.profile(s,house)`。额外成员的点分键保留字符串。检查原有两份城镇试局和四份世情试局的校验值，不要用新版状态覆盖历史基准。
+- 复验命令见[分业共学](docs/simulation/分业共学.md)。重建试局用 `npm run samples:town`，离线包用 `python3 scripts/package-society.py`。远端验收见[GitHub Actions](https://github.com/hanzhang998-cell/hexi-magistrate/actions/runs/52898090689)。
+- 反重力维护 `dev/map-overhaul`。本次与 a2453f0 的 M5 在临时目录试合并，正式分支未合图。后续合并重点看行人卡片和点击学堂、工坊时的选中目标，详见[地图交接](docs/simulation/分业共学.md#地图交接)。
 
 ## 前版记录 · PC 1.2.0-rc.1
 

@@ -2,13 +2,17 @@
 
 **换电脑继续开发请先读 [接手指南](CONTINUE.md)**，再看[画风与素材索引](docs/河西守令/README.md)和[玩法决策与开发计划](docs/河西守令/开发计划.md)。当前美术基准是 E2 淡墨街巷，旧版写实沙盘独立保留。
 
-## PC 城镇家族版 · 1.3.0-dev.2
+## PC 分业共学版 · 1.3.0-dev.3
 
-[下载 PC 离线试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/simulation/hexi-simulation.zip) · [玩法与存档](docs/simulation/试玩指南.md) · [城镇接续与验收](docs/simulation/城镇接续.md) · [前版世情簿](docs/simulation/验收.md)
+[下载 PC 离线试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/6c5b4d9871ddb02547739d30e44d5a83fc4c2c04/docs/simulation/hexi-simulation.zip) · [试玩指南](docs/simulation/试玩指南.md) · [改动与验收](docs/simulation/分业共学.md) · [前版城镇家谱](docs/simulation/城镇接续.md)
 
-解压后在电脑打开「河西守令.html」，选「世情试局 → 老坊迎亲」为马家登记婚书，或选「曹家接业」看承业前后的家计与学籍。在「城镇家谱」选「上月有变动」，可看各户为何换工、求学或拜师。另有四个田户、案情与仕途试局。六个试局共用独立自动档，和正式任职分开保存。
+在电脑解压后打开「河西守令.html」。选「世情试局 → 马家分业」，为同一户的两名家人找工，安排两个孩子读书。切换到「同窗共读」，可以直接看这家人如何用三份工钱支付两份课费。在家谱里选择「优先谋生」或「优先求学」，推进到月末看家人如何安排。
 
-新任自动开册。旧任先导出备份，按 J 进入世情簿，选「城镇家谱 → 开城镇家谱」。按 G 开六曹。本分支 dev/simulation 沿用 5d503f5 的地图。新版地图由 dev/map-overhaul 独立开发，合并兼容性在临时目录验证。
+![马家三人签工、两人同读](docs/simulation/同窗共读.png)
+
+新任自动立谱。旧任先导出备份，按 J 进入「城镇家谱」，按需立谱并选「开启分业共学」。世情试局共用独立自动档，和正式任职分开保存。
+
+本分支 dev/simulation 沿用原地图。反重力在 dev/map-overhaul 开发新版地图，合并兼容性在临时目录验证。
 
 ## 上一版 PC 试玩 · 1.2.0-rc.1
 
