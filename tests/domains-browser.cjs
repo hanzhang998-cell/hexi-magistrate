@@ -21,14 +21,14 @@ const url=process.env.REIGN_URL||'http://127.0.0.1:8090/county/?play';
       // 软件渲染慢时，镜头移动的前一帧可能仍在合成。等连续四次刷新后再取景。
       await p.waitForTimeout(gl?3500:880);
       await p.evaluate(async()=>{for(let i=0;i<4;i++)await new Promise(requestAnimationFrame)});
-      if(name==='岁暮长街'||name==='汛期东岸'){
+      if(['秋审旧案','岁暮长街','汛期东岸'].includes(name)){
         const ink=await p.locator('#overlay').evaluate(c=>{
           const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
           let n=0;
           for(let i=3;i<pixels.length;i+=4)if(pixels[i])n++;
           return n;
         });
-        assert(name==='岁暮长街'?ink===0:ink>10000,name+' 图层异常 '+ink);
+        assert(name==='汛期东岸'?ink>10000:ink===0,name+' 图层异常 '+ink);
       }
     }
     if(dir){fs.mkdirSync(dir,{recursive:true});await p.screenshot({path:path.join(dir,name+'.png')})}

@@ -1,7 +1,7 @@
 'use strict';
 
 // 舆图与营造笔刷共用主镜头投影，地图的北方始终朝上。
-function countyAtlas(terrain,cam,mini,overlay,fly) {
+function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
   const base=document.createElement('canvas');
   const W=base.width=1200,H=base.height=880;
   const px=x=>W/2+x*8, pz=z=>H/2+z*8;
@@ -72,7 +72,10 @@ function countyAtlas(terrain,cam,mini,overlay,fly) {
   }
   mini.onclick=jump;
   function full(canvas){drawMap(canvas,true);canvas.onclick=jump}
-  const g=overlay.getContext('2d');
+  // 软件 WebGL 下让批注留在 CPU 位图上，避免与长耗时的地图渲染共用合成缓冲。
+  const g=overlay.getContext('2d',software?{willReadFrequently:true}:undefined);
+  let fresh=false;
+  function resetOverlay(){fresh=true}
   function line(x1,z1,x2,z2){g.moveTo(...cam.screen(x1,z1));g.lineTo(...cam.screen(x2,z2))}
   function rect(x,z,w,d) {
     g.beginPath();
@@ -81,7 +84,8 @@ function countyAtlas(terrain,cam,mini,overlay,fly) {
   }
   function draw(tool,plans) {
     const ratio=Math.min(2,devicePixelRatio||1);
-    if(overlay.width!==Math.round(innerWidth*ratio)||overlay.height!==Math.round(innerHeight*ratio)){
+    if(fresh||overlay.width!==Math.round(innerWidth*ratio)||overlay.height!==Math.round(innerHeight*ratio)){
+      fresh=false;
       overlay.width=Math.round(innerWidth*ratio);overlay.height=Math.round(innerHeight*ratio);
     }
     g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,innerWidth,innerHeight);
@@ -117,7 +121,7 @@ function countyAtlas(terrain,cam,mini,overlay,fly) {
     }
     drawMap(mini);
   }
-  return {sync,draw,full};
+  return {sync,draw,full,resetOverlay};
 }
 
 function countyDistrict(view){

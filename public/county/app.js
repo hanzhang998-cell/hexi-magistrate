@@ -10,13 +10,13 @@ function openCounty(){
   const work=governing?{model:CountyBuild.create(terrain.kind),back:[],forward:[],warning:()=>''}:countyWorks(terrain);
   const {model}=work;
   let reign,book;
-  const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly);
+  const atlas=countyAtlas(terrain,cam,$('#miniMap'),$('#overlay'),fly,primary.low);
   const ui={tool:'',rotation:0,dirty,model,hideInfo,select,inspect,build,history,turn,atlas:showAtlas,help,
     pick:(u,v)=>graphics.pick?.(u,v),blocked:()=>folio.open};
   const controls=countyControls(canvas,cam,ui);
   const {tools}=CountyBuild;
   let toastTimer,changed=true,activeUntil=0,plotNo=0;
-  let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='';
+  let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='',overlayScene;
   function wake(){
     if(drawing||frameId||document.hidden)return;
     clearTimeout(wakeTimer);
@@ -35,6 +35,11 @@ function openCounty(){
   function hideInfo(){info.hidden=true}
   function sync(scene){
     book?.label();
+    // 试局和历年舆图可共用一套地形，但田签及灾情只属于当前读入的世界。
+    if(scene&&scene!==overlayScene){
+      overlayScene=scene;
+      atlas.resetOverlay();
+    }
     const items=governing?ReignBorough.decorate(scene||reign?.displayState,model.items()):model.items();
     // 买地、换租或读档可能只改账册。地籍、入住标记及模型相同时保留几何与日影。
     const key=terrain.revision+'/'+JSON.stringify(items);
