@@ -1,6 +1,6 @@
 'use strict';
 // 页签和选中行只留在本地视图中。政令和时钟走与地图相同的入口。
-function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,dispatch}){
+function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,dispatch,task,notice}){
   const {names,ids,unit,difficulty,locked}=ReignDomains;
   const pages={overview:'总览',...names,report:'月报',guide:'指引',settings:'设置'};
   const seals=['户','水','市','法','州','兵'];
@@ -25,8 +25,9 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     }).join('')+'</div>';
   }
   function overview(s){
-    const d=s.domains,season=Math.floor((s.day-1)/90),w=ReignDomains.warning(s);
-    const urgent=locked(s)?'军阵正在等候号令':w?w[1]+' · '+(w[0]-s.day)+' 日后':s.petitions.length?'有待批公文，请至书案':s.water.status==='draft'?'春耕待水，东渠尚未动工':s.log.at(-1)?.text;
+    const d=s.domains,season=Math.floor((s.day-1)/90);
+    const [id,title,desc]=task();
+    const urgent=id==='log'?desc:id==='desk'?title+' · 请至书案':title+' · '+desc;
     return '<div class="dm-landscape">'+ReignSeason.scroll(season)+'<div><small>'+difficulty[d.mode].name+'　·　'+ReignCareer.titles[s.rank]+'</small><h3>河西'+seasons[season]+'</h3><p>'+esc(urgent)+'</p></div></div>'+
       '<div class="dm-row dm-order"><strong>呈报次序</strong>'+Object.entries({all:'常例',land:'营建',office:'政务',guard:'边防'}).map(([id,label])=>button('data-d-focus="'+id+'"',label,d.focus===id,'',d.focus===id?'selected':'')).join('')+
       '<span class="dm-fill"></span>'+link('desk','批阅书案')+link('civic','查民生册')+'</div>'+
@@ -37,22 +38,36 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     const table=(heads,rows)=>'<table><thead><tr>'+heads.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(t=>'<td>'+esc(t)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
     const rows=d.events.slice().reverse();
     const value=(n,i)=>{const diff=n-d.start[i];return (diff>0?'+':'')+diff};
-    return '<div class="dm-row">'+ui.pick('mode','monthly','月末存量',v.mode!=='orders')+ui.pick('mode','orders','经办簿',v.mode==='orders')+link('ledger','公私账簿')+link('record','任职实录')+'</div>'+
+    return '<div class="dm-row">'+ui.pick('mode','monthly','月末存量',v.mode!=='orders')+ui.pick('mode','orders','经办簿',v.mode==='orders')+link('ledger','公私账簿')+link('record','任职实录')+link('economy','市易调粮')+'</div>'+
       '<p>自开册起净变动　库银 <b>'+value(s.money,0)+'</b> 两　官粮 <b>'+value(s.grain,1)+'</b> 石　私银 <b>'+value(s.privateMoney,2)+'</b> 两</p>'+
       (v.mode==='orders'?rows.length?table(['日期','分册','经办事项'],rows.map(a=>[Reign.date(a.y,a.t),names[a.k],a.label])):'<p>六曹经办簿尚无政令。</p>':
         list.length?table(['年月','库银','官粮','私银','户数','在岗','学成','民心','守备','灌户'],list.map(a=>[a.year+'年'+a.month+'月',a.money,a.grain,a.private,a.homes,a.jobs,a.school,a.trust,a.guard,a.water])):'<p>推进到月末后会在此留存全县近两年的月报。</p>');
   }
   function guide(s){
-    const steps=[
-      ['查田与地契','按住 Alt 单击地图查看权属和地价。打开民生册，可按沿线补偿额改拟工程。',link('civic','查地籍')+link('go:mill','往渠首'),s.tenure.history.length>0],
-      ['筹钱修渠','在水利页比较改线、经办人和预算。库银够用就盖印，资金紧张时可请拨或分期。',link('water','开水案'),!!s.water.start||!!s.water.totalPaid],
-      ['放水回访','点「下一事」到渠首完工，选择分水办法。再查村落和田籍，查看受益的农户。',link('fields','打开田籍')+jump('watershed','查水土'),s.water.status==='settled'],
-      ['安顿一户','安排一户田家的副劳力做工或送孩子上学。沿田修渠或改种前先留足口粮。',jump('villages','看田户'),!!s.domains.acts.villages],
-      ['兴一业','调粮、磨面、制作面食，等完工再把货交给商队。官粮和运费会入账。',jump('industry','看工场'),!!s.domains.acts.industry],
-      ['听讼与授权','查人事、拟令或处理案卷。原先的县衙急案仍需到书案批阅，留意日期。',jump('justice','入公堂')+link('desk','查急报'),!!s.domains.acts.justice],
-      ['巡边与交涉','向邻县派人或调粮。亲自指挥时须下完军令或交由将领，才能继续行时。',jump('regions','巡州郡')+jump('border','点军'),!!s.domains.acts.regions||!!s.domains.acts.border],
-      ['年终具结','六月底查看预评，补齐失分项。十二月底审核考绩，连续三年失考将被撤职。',link('career','看年考'),s.career.years.length>0]];
-    return '<p>按 <b>G</b> 随时回到六曹。下列事项可以任选，第一年建议先办东渠。进度按本局实绩标记。</p><div class="dm-grid">'+steps.map(([title,text,ops,done],i)=>'<div class="dm-card"><h4>'+(done?'✓ ':i+1+'　')+title+'</h4><p>'+text+'</p><div class="dm-row">'+ops+'</div></div>').join('')+'</div>';
+    const [id,title,desc]=task(),w=s.water,mid=s.career.term.mid;
+    const action={water:'开水案',desk:'批公文',career:'看考册',fields:'查田籍','domains:report':'查月报','domains:watershed':'查水土',log:'翻阅县志'}[id]||'开卷';
+    const water={
+      draft:'先看工期与钱粮，再选「盖印开工」。银两不足可改拟分期，或转去筹款。',
+      building:'回地图点「下一事」。遇别的急报会先停，办完接着推进。分期修渠还需续拨尾款。',
+      balance:'半程已通，需续拨 '+w.balance+' 两。查尾款和筹款办法，再等工竣。',
+      divide:'工程已完。比较分水方案，磨坊多缴税，沿渠农户就少得水。',
+      settled:'今日 '+s.irrigated+' 户得水。查田籍看各户口粮，查水土看闸令、汲井和支渠。'
+    }[w.status];
+    const panel=(title,status,text,buttons)=>'<section class="dm-card"><h4>'+title+'<small>'+esc(status)+'</small></h4><p>'+text+'</p><div class="dm-row">'+buttons+'</div></section>';
+    const urgent=s.petitions.length||['draft','divide','balance'].includes(w.status);
+    return '<div class="dm-today"><div><h3>今日案头　'+esc(title)+'</h3><p>'+esc(desc)+'</p></div><div class="dm-row">'+
+      button('data-d-link="'+id+'"',action,false,'','dm-red')+(urgent?'':link('next','下一事 ›'))+'</div></div>'+
+      '<p class="dm-guide-keys"><b>Esc</b> 合卷回地图　<b>G</b> 重开六曹　<b>空格</b> 行时或暂停　<b>下一事</b> 快进，遇公文、预警或要事停下。</p>'+
+      '<div class="dm-grid dm-guide">'+
+      panel('修东渠',{draft:'待拟令',building:'施工中',balance:'待续款',divide:'待分水',settled:'已分水'}[w.status],water,link('water','水利')+link('go:mill','往渠首')+link('fields','田籍'))+
+      panel('阅公文',s.petitions.length?'待批 '+s.petitions.length+' 件':'已结 '+s.handled+' 件','急报标明期限。合卷后可从「书案」回到原案。若想让属官代办新案，到官署委派。',link('desk','书案')+link('office','官署'))+
+      panel('看钱粮',s.domains.reports.length?'已存月报 '+s.domains.reports.length+' 份':'月末出报','每月三十日结账，余银和存粮看月报。缺粮可去市易调运。汛前加堤、疫时巡诊都在水土灾荒。',jump('report','月报')+link('economy','市易')+jump('watershed','水土灾荒'))+
+      panel('迎年考',mid?'年中预评 '+mid.court+' 分':'六月底预评','十二月三十日评定，朝廷考绩满 60 分及格。先看仕途中的考目和短板，连续三年失考将被撤职。',link('career','仕途')+link('archive','留存进度'))+
+      '</div><details class="dm-extra"><summary>县务有暇，可选办田契、家计、商路、司法、交涉和边防</summary><div class="dm-grid dm-guide">'+
+      panel('田契与家计','地图上按住 Alt 单击查契','查权属、地价和补偿。到城乡家计安排田户副业或送孩子上学。',link('civic','查地籍')+jump('villages','看田户'))+
+      panel('产业与司法','分曹办理','调粮、磨面，等货齐再交商队。公堂可查证审案，县衙急报仍归书案。',jump('industry','看工场')+jump('justice','入公堂'))+
+      panel('州郡与边防','亲临军阵时暂停县务','向邻县派人、调粮。亲自指挥时须下完军令或交由将领，才能继续行时。',jump('regions','巡州郡')+jump('border','点军'))+
+      '</div></details>';
   }
   function options(){
     const prefs=ReignSeason.prefs;
@@ -80,11 +95,12 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     const focus=keep?document.activeElement:null;
     pause();endBuild();
     views[tab]??={};
+    if(tab==='report'&&!keep)views.report.mode='monthly';
     const html=tab==='overview'?overview(s):tab==='report'?reports(s):tab==='guide'?guide(s):tab==='settings'?options():unit(tab).render(s,views[tab],ui,model,ground);
     const head='<div class="dm-head"><strong>六曹会办</strong><span>'+Reign.date(s.year,s.day)+'</span><span>库银 <b>'+s.money+'</b> 两</span><span>官粮 <b>'+s.grain+'</b> 石</span><span class="dm-fill"></span>'+
       (command?'<b>军阵待令</b>':[1,10,30].map(n=>button('data-d-step="'+n+'"',n===1?'过一日':'推进 '+n+' 天',false,'遇急事停下',n===30?'dm-red':'')).join(''))+'</div>';
     const nav='<div class="dm-tabs">'+Object.entries(pages).map(([k,title])=>button('data-d-tab="'+k+'"',title,command&&k!=='border','',tab===k?'selected':'')).join('')+'</div>';
-    const note=receipt||s.log.at(-1)?.text||'';
+    const note=receipt||notice();
     modal('六曹会办',head+nav+'<div class="dm-page" tabindex="0">'+html+'</div><div class="dm-foot"><span role="status" title="'+esc(note)+'">'+esc(note)+'</span>'+link(command?'archive':'log',command?'留档':'县志 ›')+'</div>',true);
     folio.classList.add('domains');
     const page=folio.querySelector('.dm-page');
@@ -122,7 +138,8 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
       const s=game().s,turn=s.turn,prev=s.log.at(-1);
       folio.close();advance(Number(v.dStep));
       if(!folio.open&&!s.review&&!s.ending){
-        receipt='已过 '+(s.turn-turn)+' 天。'+(prev!==s.log.at(-1)?s.log.at(-1).text:'');
+        const days=s.turn-turn;
+        receipt='已过 '+days+' 天'+(days<Number(v.dStep)?'，遇事暂停。':'。')+(prev!==s.log.at(-1)?notice():'');
         open(tab,true);
       }
     }

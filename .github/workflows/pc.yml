@@ -1,6 +1,11 @@
 name: PC offline checks
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: Optional existing pre-release draft tag for the tested main commit
+        type: string
+        required: false
   push:
     branches: [main, dev/hexi-pc]
     paths:
@@ -13,12 +18,18 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-2025
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
       PYTHONUTF8: '1'
     steps:
+      - name: Preserve repository line endings in game files
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -31,5 +42,64 @@ jobs:
       - name: Install test driver
         run: npm install --ignore-scripts --no-save --no-package-lock playwright@1.62.1
       - name: Check, extract and play the Windows build
+        if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/test-windows.ps1
+      - name: Check, extract and play the Linux build
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth openbox libgtk-3-0t64 libasound2t64 fonts-noto-cjk
+          mkdir -p dist/runtime
+          archive=electron-v45.8.3-linux-x64.zip
+          curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v45.8.3/$archive" -o "dist/runtime/$archive"
+          python scripts/package-desktop.py linux dist/runtime --archive dist/HexiMagistrate-Linux-x64.zip
+          unzip -q dist/HexiMagistrate-Linux-x64.zip -d 'dist/解压验收'
+          export HEXI_EXE='dist/解压验收/HexiMagistrate/HexiMagistrate'
+          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox & sleep 1; exec node tests/desktop-browser.cjs'
+          npm run package:county
+          node tests/pc-assets.cjs --dist
+          npm test
+      - name: Retain only the tested archive
+        if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pc-${{ runner.os }}
+          path: dist/HexiMagistrate-*-x64.zip
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+  stage:
+    needs: native
+    if: github.event_name == 'workflow_dispatch' && inputs.draft != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/pc
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pc-*
+          path: packages
+          merge-multiple: true
+      - name: Verify contents and attach to existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.draft }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          gh release view "$TAG" --json isDraft,isPrerelease,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .isPrerelease and .targetCommitish==$sha'
+          cp docs/pc/hexi-pc.zip packages/HexiMagistrate-Web.zip
+          cd packages
+          unzip -p HexiMagistrate-Web.zip 河西守令.html > HexiMagistrate.html
+          unzip -p HexiMagistrate-Web.zip 河西守令-县城与郊野.html > HexiCounty.html
+          for os in Windows Linux; do
+            unzip -p "HexiMagistrate-$os-x64.zip" HexiMagistrate/resources/app/index.html | cmp - HexiMagistrate.html
+          done
+          sha256sum *.html *.zip > SHA256SUMS.txt
+          gh release upload "$TAG" *.html *.zip SHA256SUMS.txt

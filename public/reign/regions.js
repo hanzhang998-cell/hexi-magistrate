@@ -245,6 +245,50 @@
     report:['上报社仓案',0,6],relief:['复核赈诉',1,4],joint:['两地会审',2,5],
     audit:['巡察追赃',3,3],draft:['军屯拨济',4,2]
   };
+  // 余银须由知州以上亲令，未启用的任职档沿用原有收支。不得影响年中已经结过的账。
+  const policies={keep:'全数留库',homes:'恤农',guard:'补饷',both:'先饷后农'};
+  const floors=[600,1200,2400];
+  function quoteFund(s,policy,floor){
+    const available=Math.min(120,Math.floor(Math.max(0,s.money-floor)/12));
+    const guard=policy==='guard'||policy==='both'?Math.min(available,Math.max(0,72-s.border.cash)):0;
+    const homes=policy==='homes'||policy==='both'?Math.min(s.families.length,available-guard):0;
+    return {guard,homes,total:homes+guard};
+  }
+  function distribute(s,log){
+    const r=s.regions,b=r.fund;
+    if(!b||b.policy==='keep'||authority(s)<1||s.day%30||b.last===s.turn)return;
+    b.last=s.turn;
+    const {guard,homes,total}=quoteFund(s,b.policy,b.floor);
+    if(!total)return;
+    const need=f=>Number(f.hungry>0)+Number(!!s.villages.rows[f.id-1].displaced);
+    const chosen=homes?s.families.slice().sort((a,b)=>need(b)-need(a)||a.money-b.money||a.id-b.id).slice(0,homes):[];
+    s.money-=total;
+    s.border.cash+=guard;
+    for(const f of chosen)f.money=Math.round((f.money+1)*100)/100;
+    b.guard+=guard;b.homes+=homes;
+    b.entries.unshift({date:date(s),guard,ids:chosen.map(f=>f.id),balance:s.money});
+    if(b.entries.length>12)b.entries.pop();
+    note(s,'县库余银拨 '+total+' 两，分给 '+homes+' 户，补营饷 '+guard+' 两。',log);
+  }
+  function fundPage(s,view,act){
+    const b=s.regions.fund||{floor:1200,policy:'keep',guard:0,homes:0,entries:[]};
+    const owns=authority(s)>=1;
+    const choices=Object.entries(policies).map(([id,title])=>[id,title,quoteFund(s,id,b.floor)]);
+    const at=Number(view.fundRow)||0,e=b.entries[at]||b.entries[0];
+    return '<div class="dm-grid"><section class="dm-card"><h3>县库余银 · '+policies[b.policy]+'</h3>'+
+      '<p>库银 '+s.money+' 两　西营现银 '+s.border.cash+' 两</p>'+
+      (owns?'':'<p class="dm-warn">知州以上可签发。停职或降为县令时暂停拨付。</p>')+
+      '<div class="dm-row">留底 '+floors.map(n=>act('reserve:'+n,(n===b.floor?'✓ ':'')+n+' 两')).join('')+'</div>'+
+      '<p class="dm-note">月末办完日常收支后，超出留底的银钱取十二分之一，舍去零头，最多用 120 两。只改下一次拨付，可随时改回留库。</p>'+
+      '<table><thead><tr><th>方略</th><th>今估补饷</th><th>今估恤农</th></tr></thead><tbody>'+
+      choices.map(([id,name,q])=>'<tr><td>'+act('fund:'+id,(b.policy===id?'✓ ':'')+name)+'</td><td>'+q.guard+' 两</td><td>'+q.homes+' 户</td></tr>').join('')+'</tbody></table>'+
+      '<p class="dm-note">营银补至 72 两为止。恤农每户一两，断粮、避灾者优先，再按家银由少到多分发。两项均直接入账。</p></section>'+
+      '<section class="dm-card"><h3>实拨簿 · 最近十二笔</h3><p>累计补饷 '+b.guard+' 两，恤农 '+b.homes+' 两。</p>'+
+      (e?'<select data-d-select="fundRow" aria-label="选择拨付日期">'+b.entries.map((v,i)=>
+        '<option value="'+i+'" '+(v===e?'selected':'')+'>'+v.date+'　'+(v.guard+v.ids.length)+' 两</option>').join('')+'</select>'+
+        '<p>补饷 '+e.guard+' 两，恤农 '+e.ids.length+' 户，拨后库银 '+e.balance+' 两。</p>'+
+        '<p class="dm-note">'+e.ids.map(n=>'第'+n+'户 '+s.families[n-1].name).join('　')+'</p>':'<p>尚无拨付。核发后可查日期、去向与领款户。</p>')+'</section></div>';
+  }
   function order(s,id){
     const r=s.regions;
     if(!r||s.review||s.ending||typeof id!=='string')return;
@@ -254,6 +298,17 @@
     }
     const [verb,key]=id.split(':');
     if(!key||id!==verb+':'+key)return;
+    if(verb==='fund'||verb==='reserve'){
+      if(authority(s)<1)return;
+      const b=r.fund||{floor:1200,policy:'keep',last:0,guard:0,homes:0,entries:[]};
+      if(verb==='reserve'){
+        const n=floors.find(x=>String(x)===key);
+        if(!n||n===b.floor)return;
+        return ['县库留底 '+n+' 两',()=>{b.floor=n;r.fund=b}];
+      }
+      if(!Object.hasOwn(policies,key)||b.policy===key)return;
+      return ['余银 · '+policies[key],()=>{b.policy=key;r.fund=b}];
+    }
     if(verb==='side'&&Object.hasOwn(groups,key)){
       if(r.side||s.day>180||r.suspended>s.turn)return;
       return ['附议'+groups[key],()=>{r.side=key}];
@@ -329,11 +384,12 @@
     const r=s.regions,c=county(s,view.county)||r.counties[0],court=r.court;
     const act=(id,text)=>ui.act(id,text,!order(s,id));
     const action=(verb,text)=>act(verb+':'+c.id,text);
-    const nav=[['map','州县舆图'],['court','朝局与巡察'],['history','历年州报']];
+    const nav=[['map','州县舆图'],['court','朝局与巡察'],['history','历年州报'],['fund','余银支用']];
     const page=view.regionTab||'map';
     const head='<div class="dm-row">'+nav.map(([id,title])=>ui.pick('regionTab',id,title,page===id)).join('')+'</div>'+
       '<p>'+summary(s)+'　'+ReignCareer.grades[s.career.grade]+' · '+office(s.rank)+
       (r.suspended>s.turn?'　<span class="dm-warn">停办外任，距复任 '+days(s,r.suspended)+' 日</span>':'')+'</p>';
+    if(page==='fund')return head+fundPage(s,view,act);
     if(page==='court'){
       const pay=influence(s);
       return head+'<div class="dm-grid"><div class="dm-card"><h3>京师 · 景河第 '+court.reign+' 朝</h3>'+
@@ -396,5 +452,5 @@
       (own?'调粮或调银相隔九十日，需当地存粮 150 石或银 130 两，民心降 4。合修驿道对方另出 24 两。':'')+
       (c.score!=null?'上次考评 '+c.score+' 分。':'')+'</p></div></div>';
   }
-  root.ReignRegions={init,sync,daily,newYear,act,render,summary,authority,county,violation,influence};
+  root.ReignRegions={init,sync,daily,distribute,newYear,act,render,summary,authority,county,violation,influence};
 })(globalThis);

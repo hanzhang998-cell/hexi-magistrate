@@ -2,7 +2,8 @@
 
 // 不支持立体渲染时的纸本舆图。直接消费实景地籍和玩家的营造记录，不维护第二份地图。
 function countyIllustration(canvas,terrain,cam) {
-  const ctx=canvas.getContext('2d',{alpha:false})
+  const screen=canvas.getContext('2d',{alpha:false})
+  let ctx=screen,layers=null
   const clay='#d5aa77', wood='#805239', ink='#504238', shadow='#74503236', red='#b4482f'
   const blue='#78a9a5', sides=[-1,1], tau=2*Math.PI
   const river=[],land=[],walkers=[]
@@ -53,6 +54,7 @@ function countyIllustration(canvas,terrain,cam) {
     'bazaar','academy','depot','court','inspect','customs','fort'])
   function sync(items) {
     last=''
+    release()
     if(marks!==terrain.marks||revision!==terrain.revision)readTerrain()
     records=[...land,...peaks]
     const grid=new Map(items.map(item=>[item.z*1000+item.x,item.tool]))
@@ -1449,15 +1451,43 @@ function countyIllustration(canvas,terrain,cam) {
     }
     if(kind==='mill'){
       animated=true
-      const center=cam.screen(item.x-2.62,item.z,1.17)
-      for(let i=0;i<15;i++){
-        const rim=j=>{
-          const a=clock*.53+j*tau/15
-          return cam.screen(item.x-2.62,item.z+Math.sin(a)*1.08,1.17+Math.cos(a)*1.08)
-        }
-        line(center,rim(i),wood,Math.max(.7,.049*scale))
-        line(rim(i),rim(i+1),ink,Math.max(1,.121*scale))
-      }
+      if(layers)layer(item)
+      else wheel(item)
+    }
+  }
+  function wheel(item){
+    const center=cam.screen(item.x-2.62,item.z,1.17)
+    const rim=j=>{
+      const a=clock*.53+j*tau/15
+      return cam.screen(item.x-2.62,item.z+Math.sin(a)*1.08,1.17+Math.cos(a)*1.08)
+    }
+    for(let i=0;i<15;i++){
+      line(center,rim(i),wood,Math.max(.7,.049*scale))
+      line(rim(i),rim(i+1),ink,Math.max(1,.121*scale))
+    }
+  }
+  // 流水在建筑之下，水轮在磨坊之后、近岸屋舍之前。停稳后第二次绘制才保留
+  // 两侧的静态笔触，滑动或切场景时立即归还画布。静景与无流水的镜头不建缓存。
+  function release(){
+    if(layers){
+      for(const {sheet} of layers)sheet.width=sheet.height=0
+      layers=null
+    }
+  }
+  function layer(mill){
+    const sheet=document.createElement('canvas')
+    sheet.width=canvas.width;sheet.height=canvas.height
+    ctx=sheet.getContext('2d')
+    ctx.setTransform(screen.getTransform())
+    ctx.lineJoin=ctx.lineCap='round'
+    layers.push({sheet,mill})
+  }
+  function composite(){
+    ctx=screen
+    for(const {sheet,mill} of layers){
+      if(mill)wheel(mill)
+      // 位图已按设备像素烘好，不能重复应用缩放。
+      ctx.save();ctx.resetTransform();ctx.drawImage(sheet,0,0);ctx.restore()
     }
   }
 
@@ -1465,8 +1495,10 @@ function countyIllustration(canvas,terrain,cam) {
     season=tintName||''
     // 低配设备只在镜头、营造物或水纹变化时重画。
     const {x,z,size,a,p}=cam.view
-    const signature=[season,innerWidth,innerHeight,x,z,size,a,p,moving].join('/')
+    const signature=[season,innerWidth,innerHeight,devicePixelRatio,x,z,size,a,p,moving,seconds===0].join('/')
     if(signature===last&&(!animated||Math.floor(seconds*9)===Math.floor(clock*9)))return
+    const cache=signature===last&&animated&&!moving&&seconds!==0
+    if(!cache)release()
     last=signature
     const budget=moving?530000:2200000
     const density=Math.min(1.75,devicePixelRatio||1,Math.sqrt(budget/(innerWidth*innerHeight)))
@@ -1489,6 +1521,8 @@ function countyIllustration(canvas,terrain,cam) {
       return u>-pad&&u<innerWidth+pad&&v>-pad&&v<innerHeight+pad
     })
     water()
+    if(layers)return composite()
+    if(cache){layers=[];layer()}
     const drawable=[]
     for(const item of records){
       const [u,v]=cam.screen(item.x,item.z)
@@ -1519,6 +1553,7 @@ function countyIllustration(canvas,terrain,cam) {
     ctx.globalAlpha=1
     ctx.fillStyle=tint([0,0],[0,innerHeight*.42],'#fff3d94a','#fff3d900')
     ctx.fillRect(0,0,innerWidth,innerHeight)
+    if(layers)composite()
   }
-  return {sync,draw,low:true,flat:true}
+  return {sync,draw,release,low:true,flat:true,get animated(){return animated}}
 }

@@ -98,6 +98,11 @@
           const start=balance();
           renovated=ReignBorough.daily(s,model,ground,log,census);
           settle(start,'官宅收租');
+          if(s.regions?.fund&&s.day%30===0){
+            const before=balance();
+            ReignRegions.distribute(s,log);
+            settle(before,'余银支用');
+          }
           if(s.tenure&&(renovated||s.day%30===0))ReignCivic.sync(s,model,ground);
         }
       }

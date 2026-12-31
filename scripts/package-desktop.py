@@ -1,6 +1,6 @@
 """从官方 Electron 运行包和本仓库离线 HTML 组装 PC 候选目录。"""
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import argparse, shutil, hashlib, subprocess
 root = Path(__file__).resolve().parents[1]
 version = '45.8.3'
@@ -25,6 +25,7 @@ dest.mkdir(exist_ok=True)
 binary='electron.exe' if platform=='win32' else 'electron'
 name=binary.replace('electron','HexiMagistrate')
 files=[]
+executable=set()
 with ZipFile(runtime) as z:
     for meta in z.infolist():
         if meta.is_dir() or meta.filename=='resources/default_app.asar':
@@ -33,7 +34,9 @@ with ZipFile(runtime) as z:
         to.parent.mkdir(parents=True,exist_ok=True)
         with z.open(meta) as source, to.open('wb') as target:
             shutil.copyfileobj(source,target)
-        to.chmod(0o755 if meta.external_attr>>16&0o111 or meta.filename==binary else 0o644)
+        if meta.external_attr >> 16 & 0o111 or meta.filename==binary:
+            executable.add(to)
+        to.chmod(0o755 if to in executable else 0o644)
         files.append(to)
 app=dest/'resources'/'app'
 app.mkdir(parents=True,exist_ok=True)
@@ -44,9 +47,20 @@ for source,target in [('dist/河西守令.html',app/'index.html'),('desktop/READ
 print(dest/name, len(files),'files',flush=True)
 if args.archive:
     args.archive.parent.mkdir(parents=True,exist_ok=True)
-    with ZipFile(args.archive,'w',compression=ZIP_DEFLATED,compresslevel=5) as z:
-        for f in files:
-            z.write(f,arcname='HexiMagistrate/'+f.relative_to(dest).as_posix())
+    digest=hashlib.sha256()
+    # 固定条目时戳、模式与顺序。另核对解压内容，跨平台无需假定 zlib 输出完全一致。
+    with ZipFile(args.archive,'w',compression=ZIP_DEFLATED) as z:
+        for f in sorted(files,key=lambda x:x.relative_to(dest).as_posix()):
+            name='HexiMagistrate/'+f.relative_to(dest).as_posix()
+            item=ZipInfo(name)
+            item.create_system=3
+            item.external_attr=(0o100755 if f in executable else 0o100644)<<16
+            with f.open('rb') as source:
+                digest.update(name.encode('utf-8')+b'\0'+hashlib.file_digest(source,'sha256').digest())
+            item.compress_type=ZIP_DEFLATED
+            with f.open('rb') as source,z.open(item,'w') as target:
+                shutil.copyfileobj(source,target)
+    print('Unpacked SHA256',digest.hexdigest(),flush=True)
     with ZipFile(args.archive) as z:
         assert z.testzip() is None
         assert z.read('HexiMagistrate/resources/app/index.html')==(root/'dist/河西守令.html').read_bytes()

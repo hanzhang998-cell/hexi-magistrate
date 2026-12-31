@@ -26,7 +26,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   countyIcons();
   const btn=(command,title,cls='',extra='')=>'<button data-reign="'+command+'" class="'+cls+'" '+extra+'>'+title+'</button>';
   const difficulty=()=>$('#difficulty')?.value||'normal';
-  const domains=domainsDesk({game:()=>game,modal,folio,fly,show,dispatch,advance,change,endBuild,pause:()=>{speed=0;paint()}});
+  const domains=domainsDesk({game:()=>game,modal,folio,fly,show,dispatch,advance,change,endBuild,task,notice,pause:()=>{speed=0;paint()}});
   $('#desks [data-reign=domains]').title='城乡家计、水土、产业、司法、朝局与军政（G）';
   const frontier=frontierDesk({terrain,cam,model,ui,modal,folio,change,game:()=>game,
     start:(story,origin,selection)=>setWorld(Reign.campaign(story,origin,terrain.kind,selection,difficulty())),
@@ -247,6 +247,30 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     folio.classList.add('dossier');
     $('#folio section>small').textContent=s?date()+'　·　河西'+rank()+'　·　库银 '+s.money+' 两':'河西守令';
   }
+  // 日末才把日期拨到次日。县志保留发报时的原文，案头与行时回执按屏幕上的当日算余期。
+  function forecast(){
+    const warning=s.domains&&ReignDomains.warning(s);
+    if(!warning)return;
+    const [at,name]=warning,left=at-s.day;
+    const hint={
+      风沙将至:'查麦田供水。春麦怕沙，来季可改种粟。',
+      东岸汛期:s.watershed.bank?'东堤已加固，可免本年桥头避灾。':left?'可在「医粮与安置」加堤，需银 36 两、粮 6 石。':'已过加堤期限，留粮赈济桥头。',
+      旱后巡田:'查各田供水，缺水可先汲井。',
+      夏疫预警:'留银粮备巡诊，每户需银 2 两、粮 1 石。',
+      早霜将至:'北田麦穗怕冻，核查存粮与灾户。'
+    }[name];
+    return [name,(left?'还有 '+left+' 日。':'就在今日。')+hint];
+  }
+  function notice(){
+    const last=s.log.at(-1)?.text||'';
+    if(!s.domains)return last;
+    if(last.startsWith('节候预报'))return forecast()?.join(' · ')||last;
+    if(last.startsWith('节候应急')){
+      const report=s.watershed.events[0];
+      if(report)return report+' '+last;
+    }
+    return last;
+  }
   function task(){
     if(s.review||s.ending)return ['career',ReignCareer.summary(s),s.ending?'重温任职实录，或另赴新任。':'先核对地方实绩与朝廷考绩，再定去留。','court'];
     if(ReignDomains.locked(s))return ['domains','军阵待令','继续下达军令或委将处置。亲自指挥期间县务暂停。','garrison'];
@@ -259,11 +283,15 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     if(w.status!=='settled')return ['water',{draft:'春耕缺水',divide:'闸下分水',balance:'续拨工款'}[w.status],ReignWater.summary(s),'mill'];
     if(s.watershed){
       const w=s.watershed;
-      if(w.sick)return ['domains:watershed','夏疫 · '+w.sick+' 户告病','安排巡诊和照护，避免灾户失去劳力。','village'];
+      if(w.sick)return ['domains:watershed','夏疫 · '+w.sick+' 户告病',w.clinicAt>s.turn?'再过 '+(w.clinicAt-s.turn)+' 日可巡诊。可按「过一日」逐日等候。':'在「医粮与安置」派医巡诊，每三日可派一次。','village'];
       if(w.flood)return ['domains:watershed','桥头 · '+w.flood+' 户避灾','运粮赈济桥头村，汛退后拨种复耕。','east'];
-      if(w.sheltered)return ['domains:watershed','水退待归 · '+w.sheltered+' 户','水势已退。安置返村，每户需银 4 两和种粮 2 石。','east'];
-      const warning=ReignDomains.warning(s);
-      if(warning)return ['domains:watershed',warning[1],'还有 '+(warning[0]-s.day)+' 日，查田况、修堤或筹措粮草。','south'];
+      if(w.sheltered)return ['domains:watershed','水退待归 · '+w.sheltered+' 户','点「退水返村」安置，共需银 '+4*w.sheltered+' 两、种粮 '+2*w.sheltered+' 石。','east'];
+      const warning=forecast();
+      if(warning)return ['domains:watershed',...warning,'south'];
+      if(w.weather==='sand')return ['domains:watershed','风沙侵田','沿渠麦田受损。查各田作物和缺水户，粟田耐风。','south'];
+      if(w.weather==='frost')return ['domains:watershed','北田早霜','麦穗受冻。查看田况，秋收后核实收成。','south'];
+      if(s.day<31&&s.year===1)return ['fields','东渠已分水',s.irrigated+' 户得水。可查田籍，或点「下一事」等正月月报。','south'];
+      if(s.day===31&&s.domains.reports.length)return ['domains:report',s.year===1?'首份月报':'正月月报','税租合计 '+s.finance.monthRevenue+' 两。查看月末余银、存粮，按需转往市易调粮。','market'];
     }
     if(s.day===181)return ['career','年中巡察', '预评已出，查看本年考目及短板。','court'];
     if(s.day===151||s.day===271)return ['fields',s.day===151?'夏粮入仓':'秋收已毕','本年已收 '+s.output+' 石。巡看田地，核对各户存粮。','south'];
@@ -277,8 +305,10 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','housing'],['粮价',s.price.toFixed(2),'','economy']];
     $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
     const [id,title,desc,where]=task();
-    $('#brief').innerHTML='<small>'+['春','夏','秋','冬'][Math.floor((s.day-1)/90)]+'　／　'+(s.drought?'旱年':'河西')+'　'+(posted()?'急报':'案头')+'</small><h2>'+title+'</h2><p>'+desc+'</p><div>'+btn(id,id==='log'?'翻阅县志':id==='career'?'查看考册':'开卷','primary')+btn('go:'+where,'赴现场 →')+'</div>';
     const locked=s.ending||s.review||ReignDomains.locked(s)?'disabled':'';
+    const guide=s.domains&&s.year===1&&!locked?btn('domains:guide','首年指引 ›','dm-guide-link','title="查当日待办和全年考期（六曹 → 指引）"'):'';
+    const season=['春','夏','秋','冬'][Math.floor((s.day-1)/90)],stamp=(s.drought?'旱年':'河西')+(posted()?'急报':'案头');
+    $('#brief').innerHTML='<small>'+season+(guide?' / ':'　／　')+stamp+guide+'</small><h2>'+title+'</h2><p>'+desc+'</p><div>'+btn(id,id==='log'?'翻阅县志':id==='career'?'查看考册':'开卷','primary')+btn('go:'+where,'赴现场 →')+'</div>';
     $('#desks [data-reign=domains]').classList.toggle('urgent',!!s.domains&&(ReignDomains.locked(s)||s.domains.alert>0&&s.domains.alert>=s.turn-1));
     $('#timebar').innerHTML='<strong>'+date()+'</strong>'+btn('pause',speed?'暂停':'行时','',locked)+[1,2,5,10].map(n=>btn('speed:'+n,n+'×',n===speed?'lit':'',locked)).join('')+btn('next','下一事 ›','forward',locked);
     $('#desks [data-reign=desk]').classList.toggle('urgent',!!posted()||['balance','divide','draft'].includes(s.water.status));
@@ -468,7 +498,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     else if(finished)notify(s.log.at(-1).text);
     else if(paused&&posted())show('desk');
     else if(paused&&['divide','balance'].includes(s.water.status))show('water');
-    else if(paused)notify(s.log.at(-1).text);
+    else if(paused)notify(notice());
   }
   function dispatch(command){
     const [id,arg,value]=command.split(':');

@@ -73,6 +73,55 @@ function countyFrontierPick(T,terrain,camera,settlement,works,u,v){
   return {x:Math.round(hit.point.x),z:Math.round(hit.point.z)};
 }
 
+// 软件 WebGL 逐顶点处理成本高。将大批次的静态屋瓦、地面和树叶按格分区，
+// 只改索引，保留原顶点、绘制顺序与材质。镜头跨过分区边缘时才重传可见索引。
+function countyVisibleTiles(T,roots){
+  const clips=[],clip=new T.Frustum(),matrix=new T.Matrix4(),v=new T.Vector3();
+  for(const root of roots)root.traverse(obj=>{
+    if(obj.isInstancedMesh||(!obj.isMesh&&!obj.isPoints)||obj.material.transparent)return;
+    const geo=obj.geometry,pos=geo.attributes.position;
+    if(pos.count<6000||pos.usage!==T.StaticDrawUsage)return;
+    const stride=obj.isPoints?1:3;
+    const all=geo.index?.array||Uint32Array.from({length:pos.count},(_,i)=>i);
+    const cells=new Map(),spans=[];
+    for(let i=0;i<all.length;i+=stride){
+      v.fromBufferAttribute(pos,all[i]);
+      const key=Math.floor(v.x/10)*1000+Math.floor(v.z/10);
+      if(!cells.has(key))cells.set(key,{bounds:new T.Box3()});
+      const cell=cells.get(key);
+      for(let k=i;k<i+stride;k++)cell.bounds.expandByPoint(v.fromBufferAttribute(pos,all[k]));
+      if(spans.at(-1)?.cell===cell)spans.at(-1).end+=stride;
+      else spans.push({cell,start:i,end:i+stride});
+    }
+    const visible=new T.BufferAttribute(new all.constructor(all.length),1).setUsage(T.DynamicDrawUsage);
+    geo.setIndex(visible);
+    obj.updateWorldMatrix(true,false);
+    for(const c of cells.values()){
+      c.bounds.applyMatrix4(obj.matrixWorld);
+      if(obj.isPoints)c.bounds.expandByScalar(2);
+    }
+    clips.push(shadow=>{
+      let changed=false;
+      for(const cell of cells.values()){
+        const show=shadow&&obj.castShadow||clip.intersectsBox(cell.bounds);
+        if(show!==cell.show){changed=true;cell.show=show}
+      }
+      if(!changed)return;
+      let at=0;
+      for(const {cell,start,end} of spans)if(cell.show){
+        visible.array.set(all.subarray(start,end),at);at+=end-start;
+      }
+      geo.setDrawRange(0,at);
+      visible.needsUpdate=true;
+    });
+  });
+  return (camera,shadow)=>{
+    camera.updateMatrixWorld();
+    clip.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    for(const c of clips)c(shadow);
+  };
+}
+
 // 在一套世界坐标中装配城、郊、行旅。底图登记不依赖浏览器的立体渲染能力。
 function countyGraphics(canvas,terrain,cam) {
   const T=THREE, scene=new T.Scene();
@@ -114,6 +163,7 @@ function countyGraphics(canvas,terrain,cam) {
   // 软件渲染时只提交当前画面附近的木构与树木。静态实例按区域重组，
   // 细小瓦当与栏杆排到每个批次末尾，拖动时减少提交，停下即恢复。
   const groups=[];
+  const clip=low&&renderer.capabilities.isWebGL2?countyVisibleTiles(T,[town,land]):null;
   if(low) {
     const meshes=[];
     for(const root of [town,land])root.traverse(obj=>{
@@ -265,6 +315,7 @@ function countyGraphics(canvas,terrain,cam) {
     camera.position.set(x+distance*Math.sin(a)*Math.cos(p),distance*Math.sin(p),z+distance*Math.cos(a)*Math.cos(p));
     camera.lookAt(x,0,z);
     camera.updateProjectionMatrix();
+    clip?.(camera,renderer.shadowMap.needsUpdate);
     if(town.visible)city(t,unit*factor);
     wild(t,unit*factor);
     const rough=low&&moving&&!renderer.shadowMap.needsUpdate;

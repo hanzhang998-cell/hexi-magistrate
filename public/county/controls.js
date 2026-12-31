@@ -1,7 +1,7 @@
 'use strict';
 
 function countyControls(canvas,cam,ui){
-  const pointers=new Map(),keys=new Set();
+  const pointers=new Map(),keys=new Set(),pending=new Set();
   let mode='',down=null,last=null,hover=null,anchor=null,moved=false;
   function coords(ev){return {x:ev.clientX,y:ev.clientY}}
   function cell(pos){
@@ -12,7 +12,7 @@ function countyControls(canvas,cam,ui){
     return hover && ui.tool ? countyStroke(ui.model,ui.tool,ui.rotation,anchor,cell(hover)).map(ui.check) : [];
   }
   function clear(){hover=anchor=last=down=null;mode='';pointers.clear();canvas.classList.remove('grab');ui.dirty()}
-  function reset(){clear();keys.clear()}
+  function reset(){clear();keys.clear();pending.clear()}
   function pair() {
     const [a,b]=pointers.values();
     return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y),a:Math.atan2(a.y-b.y,a.x-b.x)};
@@ -92,7 +92,9 @@ function countyControls(canvas,cam,ui){
       return;
     }
     if(['w','a','s','d','q','e','arrowleft','arrowright','arrowup','arrowdown','+','=','-','_'].includes(k)){
-      e.preventDefault();keys.add(k);return;
+      e.preventDefault();
+      if(!keys.has(k)){keys.add(k);pending.add(k)}
+      return;
     }
     if(e.repeat)return;
     if(k==='escape')ui.select('');
@@ -100,10 +102,20 @@ function countyControls(canvas,cam,ui){
     if(k==='m')ui.atlas();
     if(k==='?')ui.help();
   });
-  window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  // 两次绘制之间可能经历完整的一次按下与松开。只补尚未被帧循环消费的键，
+  // 不让同时按住的其他方向或已连续移动的长按多走一步。
+  window.addEventListener('keyup',e=>{
+    const k=e.key.toLowerCase();
+    keys.delete(k);
+    if(pending.delete(k)&&!ui.blocked())moveKeys(1/60,new Set([k]));
+  });
   function step(dt) {
     if(!keys.size||ui.blocked())return;
-    const key=(a,b)=>Number(keys.has(a)||keys.has(b));
+    moveKeys(dt,keys);
+    pending.clear();
+  }
+  function moveKeys(dt,held){
+    const key=(a,b)=>Number(held.has(a)||held.has(b));
     const dx=key('a','arrowleft')-key('d','arrowright'),dy=key('w','arrowup')-key('s','arrowdown');
     const angle=key('e')-key('q'),zoom=key('-','_')-key('+','=');
     if(dx||dy)cam.pan(dx*innerHeight*.58*dt,dy*innerHeight*.58*dt);

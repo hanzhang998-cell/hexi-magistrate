@@ -2,7 +2,7 @@
 'use strict';
 const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
-const hundred=process.argv.includes('--century');
+const hundred=process.argv.includes('--century'),earmark=process.argv.includes('--surplus');
 const stories=hundred?['town']:Object.keys(Reign.stories);
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 let months=0;
@@ -22,6 +22,7 @@ for(const scenario of stories){
   let balance=funds();
   for(let i=0;i<n;i++){
     assert.equal(s.year,from+i);
+    if(earmark&&s.rank>=1&&!s.regions.fund)act('regions','fund:both');
     if(s.water.status==='draft'){
       if(!ReignWater.quote(s).affordable){act('water','funds');act('water','grant');act('water','phase')}
       act('water','seal');
@@ -71,6 +72,12 @@ for(const scenario of stories){
     assert.notEqual(s.review.stage,'dismissed',scenario+' '+s.year+' '+annual.join('/'));
     if(i+1<n)act('career','next');
     if(hundred&&(i+1)%10===0)console.log('已过',i+1,'年',s.homes,'户',s.money,'两',s.border.battles,'战',annual.at(-1),'分');
+  }
+  if(earmark&&hundred){
+    const b=s.regions.fund;
+    assert.equal(b.entries.length,12);
+    assert(b.homes>0&&b.guard>0&&b.entries.every(x=>x.balance>=b.floor));
+    console.log('余银政策实拨',b.homes,'两恤农，',b.guard,'两补饷');
   }
   const copy=load(g.file());
   assert.deepEqual(copy.s,s);

@@ -1,6 +1,6 @@
 {
   "name": "hexi-magistrate",
-  "version": "1.0.0",
+  "version": "1.2.0-rc.1",
   "private": true,
   "type": "module",
   "description": "《河西守令》古风移轴微缩沙盘筑城与古代边城治理模拟游戏",
@@ -13,8 +13,9 @@
     "samples:borough": "node scripts/borough-examples.cjs",
     "test:civic": "node tests/civic-balance.cjs",
     "samples:civic": "node scripts/civic-examples.cjs",
-    "test:domains": "node tests/villages.cjs && node tests/watershed.cjs && node tests/industry.cjs && node tests/justice.cjs && node tests/regions.cjs && node tests/border.cjs && node tests/domains.cjs && node tests/desktop-files.cjs",
+    "test:domains": "node tests/pc-assets.cjs && node tests/surplus.cjs && node tests/villages.cjs && node tests/watershed.cjs && node tests/industry.cjs && node tests/justice.cjs && node tests/regions.cjs && node tests/border.cjs && node tests/domains.cjs && node tests/desktop-files.cjs",
     "samples:domains": "node scripts/domain-examples.cjs",
+    "test:surplus": "node tests/domains-long.cjs --century --surplus",
     "test:years": "node tests/domains-long.cjs",
     "test:century": "node tests/domains-long.cjs --century"
   },

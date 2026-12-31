@@ -16,9 +16,16 @@ function openCounty(){
   const controls=countyControls(canvas,cam,ui);
   const {tools}=CountyBuild;
   let toastTimer,changed=true,activeUntil=0,plotNo=0;
+  let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='';
+  function wake(){
+    if(drawing||frameId||document.hidden)return;
+    clearTimeout(wakeTimer);
+    frameId=requestAnimationFrame(frame);
+  }
   function dirty(moving=false){
     changed=true;
     if(moving)activeUntil=performance.now()+160;
+    wake();
   }
   function notify(message){
     const toast=$('#toast');
@@ -28,9 +35,13 @@ function openCounty(){
   function hideInfo(){info.hidden=true}
   function sync(scene){
     book?.label();
-    lastScene='';
     const items=governing?ReignBorough.decorate(scene||reign?.displayState,model.items()):model.items();
-    graphics.sync(items);atlas.sync(items);
+    // 买地、换租或读档可能只改账册。地籍、入住标记及模型相同时保留几何与日影。
+    const key=terrain.revision+'/'+JSON.stringify(items);
+    if(graphics!==synced||key!==syncedKey){
+      graphics.sync(items);atlas.sync(items);
+      synced=graphics;syncedKey=key;lastScene='';
+    }
     $('#undo').disabled=!work.back.length;
     $('#redo').disabled=!work.forward.length;
     hideInfo();dirty();
@@ -212,6 +223,7 @@ function openCounty(){
         sheet.id='sheet';sheet.setAttribute('aria-hidden','true');canvas.after(sheet);
         illustration=countyIllustration(sheet,terrain,cam);
       }
+      graphics.release?.();
       graphics=graphics===primary?illustration:primary;
       $('#sheet').hidden=!graphics.flat;
       folio.close();sync();
@@ -273,7 +285,10 @@ function openCounty(){
 
   let last=0,lastDraw=-Infinity,moving=false,plans=[],lastScene='';
   function frame(now){
-    const dt=Math.min(.1,(now-last)/1000);last=now;
+    frameId=0;
+    if(document.hidden)return;
+    drawing=true;
+    const dt=last?Math.min(.1,(now-last)/1000):1/60;last=now;
     controls.step(dt);
     if(cam.travelling()){cam.advance(now);dirty(true)}
     const active=now<activeUntil;
@@ -288,11 +303,12 @@ function openCounty(){
     }
     const plan=plans.length===1&&plans[0].ok?plans[0]:null;
     // 仅光标在同格内移动时复用当前场景。低速设备的动态点景降低刷新频率。
-    const signature=changed?[...Object.values(cam.view),document.documentElement.dataset.season,document.documentElement.dataset.original,document.documentElement.dataset.still,innerWidth,innerHeight,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
-    const still=document.documentElement.hasAttribute('data-still');
+    const root=document.documentElement,still=root.hasAttribute('data-still');
+    const season=governing&&!root.hasAttribute('data-original')?root.dataset.season:'';
+    const signature=changed?[...Object.values(cam.view),season,still,innerWidth,innerHeight,devicePixelRatio,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
     const delay=still?Infinity:graphics.flat?150:graphics.low?950:32;
     if(signature!==lastScene||active!==moving||(!folio.open&&now-lastDraw>=delay)){
-      graphics.draw(still?0:now/1000,active,plan,governing&&!document.documentElement.hasAttribute('data-original')?document.documentElement.dataset.season:'');
+      graphics.draw(still?0:now/1000,active,plan,season);
       lastScene=signature;lastDraw=now;moving=active;
       if(!$('#loading').hidden){
         $('#loading').hidden=true;
@@ -300,13 +316,30 @@ function openCounty(){
         else if(graphics.flat)notify('当前设备使用平面舆图模式');
       }
     }
-    changed=false;
-    requestAnimationFrame(frame);
+    changed=false;drawing=false;
+    // 镜头停稳后，只有看得见的动景需要唤醒。任职时钟独立运行，过日仍会请求重画。
+    if(active)wake();
+    else if(!still&&!folio.open&&graphics.animated!==false){
+      const wait=delay-(performance.now()-lastDraw);
+      if(wait<22)wake();
+      else wakeTimer=setTimeout(wake,wait-10);
+    }
   }
+  window.addEventListener('keydown',()=>{
+    if(!frameId)last=0;
+    wake();
+  });
+  folio.addEventListener('close',wake);
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){cancelAnimationFrame(frameId);frameId=0;clearTimeout(wakeTimer)}
+    else dirty();
+  });
+  new MutationObserver(()=>dirty()).observe(document.documentElement,
+    {attributes:true,attributeFilter:['data-still','data-original','data-season']});
   if(governing)reign=openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal});
   book=countyCatalogue({model,cam,folio,modal,ui,fly,atlas,reign,notify,terrain});
   ui.check=book.check;
-  select('');sync();frame(performance.now());
+  select('');sync();
 }
 try{openCounty()}
 catch(e){

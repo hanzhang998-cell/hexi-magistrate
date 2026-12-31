@@ -106,3 +106,28 @@ body.reigning :is(#hud,#arrival,#gallery,#loading){z-index:2}
 .dm-pulse span+span{border-left:1px solid #b699666b}
 .dm-pulse strong{font:600 20px/1.6 Georgia;color:#314f42;display:block}
 .dm-page .dm-pulse small{display:block;letter-spacing:0;color:#694427;font-size:13px}
+
+/* 初任时只在案头留一枚入口，复用六曹纸页和同一份待办。 */
+@media (min-height:601px){
+ #brief small:has(.dm-guide-link){display:flex;align-items:baseline;justify-content:space-between;gap:4px;letter-spacing:.05em}
+}
+#brief .dm-guide-link{flex:none;color:#285348;padding:0 1px;font-size:13px;line-height:1.4;border-bottom:1px solid #5074618a}
+#brief .dm-guide-link:focus-visible,.dm-extra summary:focus-visible{outline:2px solid #984123;outline-offset:2px}
+.dm-today{display:flex;align-items:center;justify-content:space-between;gap:14px;border-left:4px solid #9b4129;padding:10px 17px;background:linear-gradient(95deg,#dbc38a69,#e9d5a76e)}
+.dm-today :is(h3,p){margin:0}
+.dm-today .dm-row{flex-shrink:0}
+.dm-guide h4{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.dm-guide h4 small{font:600 14px/1.4 var(--kai);letter-spacing:0;color:#8b432c}
+.dm-guide .dm-row{margin:4px 0 0}
+.dm-guide .dm-card{display:flex;flex-direction:column}
+.dm-guide .dm-card p{flex:1;margin-top:0}
+.dm-guide-keys b{color:#86412d}
+.dm-page .dm-guide-keys{margin:11px 0}
+.dm-extra{margin-top:10px;border-top:1px solid #b89a6575}
+.dm-extra summary{padding:8px 2px}
+@media (max-height:760px){
+ .dm-guide .dm-card{padding:9px 13px}
+ .dm-page .dm-guide-keys{margin:7px 0}
+ .dm-guide .dm-card p{margin-bottom:5px}
+ .dm-guide .dm-row button{padding:4px 10px}
+}
