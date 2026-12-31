@@ -36,7 +36,7 @@
     return m;
   }
   function pair(h,m,n){
-    // 夫妻双方登记时均已满二十。既有婚姻按长子女生辰回溯，婚入者不另占房契或领薪。
+    // 夫妻双方登记时均已满二十。既有婚姻按长子女生辰回溯，婚入者不另占房契。
     const born=Math.min(n-240,m.born+((h.id+m.id)%5-2)*12);
     const partner=member(h,born,m.gen,0,1-m.sex);
     partner.mate=m.id;m.mate=partner.id;partner.wed=m.wed=n;
@@ -45,7 +45,7 @@
   function child(h,m,n,name='',line=true){
     return member(h,n,m.gen+1,m.id,(h.id+m.gen+1)%2,name,line);
   }
-  function register(s,p){
+  function register(s,p,full=false){
     const n=now(s),c=s.education.children[p.id],born=(c.birth-1)*12+1;
     const h={id:p.id,opened:n,people:[],head:1,pupil:0,events:[],inheritance:[]};
     // 原学籍从来不是待婚名簿。有些院户三代同住，有些另有成年长子女。
@@ -65,6 +65,11 @@
     }
     const pupil=child(h,parent,born,c.name,!elder);
     h.pupil=pupil.id;learn(h,c);
+    // 新任与新迁入的人家按原子女的出生月份登记同辈。旧档开分册时不补造人口。
+    if(full&&young&&p.id%3===1){
+      const younger=child(h,parent,born+36,'',false);
+      younger.sex=1-pupil.sex;
+    }
     // 晚年接续旧任时子弟可能早已成年。补记已有后代，不追扣婚仪，也不重算旧课业。
     let adult=pupil;
     while(n-adult.born>=24*12){
@@ -74,12 +79,12 @@
     }
     return h;
   }
-  function init(s){
+  function init(s,full=false){
     if(!s.society||s.society.town||!s.living||!s.education)return false;
     const t=s.society.town={opened:now(s),last:now(s)-1,rows:{},archive:{},population:0,initial:0,
       arrivals:0,departures:0,births:0,deaths:0,marriages:0,guardians:0,successions:0,ceremony:0};
     for(const p of s.living.people){
-      const h=register(s,p);
+      const h=register(s,p,full);
       t.rows[p.id]=h;t.initial+=h.people.length;
     }
     t.population=t.initial;
@@ -92,7 +97,7 @@
     for(const p of s.living.people){
       seen.add(p.id);
       if(t.rows[p.id])continue;
-      const h=register(s,p),count=h.people.length;
+      const h=register(s,p,!!t.family),count=h.people.length;
       t.rows[h.id]=h;t.population+=count;t.arrivals+=count;
       record(s,h,'举家迁入，'+count+' 人登记在籍。');
     }
@@ -146,9 +151,10 @@
       next.guardian=true;t.population++;t.guardians++;
     }
     h.head=next.id;p.name=next.name;t.successions++;
+    const contract=s.employment.workers[t.family?p.id+'.'+next.id:p.id];
     h.inheritance.push({n,turn:s.turn,from:old.id,to:next.id,fromName:old.name,toName:next.name,
-      money:p.money,income:p.income,address:p.address,job:p.job,site:s.employment.workers[p.id]?.site||null});
-    record(s,h,next.name+'承'+old.name+'家业，原址、工契及家银 '+p.money.toFixed(2)+' 两随户。');
+      money:p.money,income:p.income,address:p.address,job:t.family?contract?.job||p.job:p.job,site:contract?.site||null});
+    record(s,h,next.name+'承'+old.name+'家业，'+(t.family?'工契按人保留，原址及家银 ':'原址、工契及家银 ')+p.money.toFixed(2)+' 两随户。');
   }
   function pupil(s,h,p,n){
     const c=s.education.children[p.id],old=who(h,h.pupil);
@@ -178,13 +184,15 @@
       if(q&&!q.reason&&n>=h.opened+2+h.id%9&&q.age>=21+(h.id+q.id)%4)marry(s,h,p,q);
       for(const m of h.people){
         if(!m.line||m.died||!m.mate||who(h,m.mate).died||n-m.wed<11)continue;
-        // 每对夫妻仅跟踪一支承业后代。已故子女也占原支次，不因死亡再生一次。
-        if(h.people.some(v=>v.parent===m.id&&v.line))continue;
-        const baby=child(h,m,n);
+        // 每代一名直系承业人，另有部分家庭在三年后添次子女。旧档仍按原规则生育。
+        const first=h.people.find(v=>v.parent===m.id&&v.line);
+        if(first&&(!t.family||(h.id+m.id)%3===0||n-first.born!==36||
+          h.people.some(v=>v.parent===m.id&&!v.line)))continue;
+        const baby=child(h,m,n,'',!first);
         t.births++;t.population++;
         record(s,h,m.name+'与'+who(h,m.mate).name+'添'+(baby.sex?'女':'子')+'，名'+baby.name+'。');
       }
-      pupil(s,h,p,n);
+      if(!t.family)pupil(s,h,p,n);
     }
     const items=[[t.marriages-marriages,'桩婚事'],[t.births-births,'人出生'],
       [t.deaths-deaths,'人故去'],[t.successions-successions,'户承业']].filter(([v])=>v);

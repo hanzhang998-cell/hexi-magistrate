@@ -171,12 +171,14 @@
   }
   function townAction(s,cmd){
     if(!s.society.town){
-      if(cmd!=='open'||!s.living||!s.employment||!s.education||!root.SocietyTownKin||!root.SocietyTownChoices)return false;
-      SocietyTownKin.init(s);
+      const full=cmd==='found'&&s.turn===1;
+      if((!full&&cmd!=='open')||!s.living||!s.employment||!s.education||!root.SocietyTownKin||!root.SocietyTownChoices)return false;
+      SocietyTownKin.init(s,full);
       SocietyTownChoices.init(s);
       return '城镇立谱 · 登记 '+s.living.people.length+' 户，已有工契和学籍继续有效';
     }
     if(cmd==='open')return false;
+    if(cmd==='family'||/^(aim|keep|free):/.test(cmd))return TownFamily.act(s,cmd);
     return cmd.startsWith('match:')?SocietyTownKin.act(s,cmd):SocietyTownChoices.act(s,cmd);
   }
   function snapshot(s){
@@ -195,7 +197,7 @@
       note(s,'county','封存本年世情，田户在册 '+row.population+' 人，民情压力 '+row.pressure+'。');
     }
   }
-  function endDay(s,log,settle){
+  function endDay(s,log,settle,model,ground){
     const d=s.society;
     if(d.last>=s.turn)return;
     d.last=s.turn;
@@ -213,6 +215,7 @@
     if(d.town){
       before=balance();
       SocietyTownKin.month(s);
+      if(d.town.family)ReignCivic.sync(s,model,ground);
       SocietyTownChoices.month(s);
       settle(before,'城镇家计');
     }

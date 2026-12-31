@@ -4,7 +4,7 @@ const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
 const hundred=process.argv.includes('--century'),earmark=process.argv.includes('--surplus');
 const stories=hundred?['town']:Object.keys(Reign.stories);
-const town=process.argv.includes('--town'),social=town||process.argv.includes('--society');
+const family=process.argv.includes('--family'),town=family||process.argv.includes('--town'),social=town||process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 let months=0;
 for(const scenario of stories){
@@ -12,7 +12,8 @@ for(const scenario of stories){
   const act=(t,id)=>assert(g.act(t,id),[scenario,s.year,s.day,t,JSON.stringify(id)].join(' '));
   const build=(tool,x,z)=>act('build',[g.model.plan(tool,x,z)]);
   if(social)act('society','open');
-  if(town)act('society','town:open');
+  if(town)act('society',family?'town:found':'town:open');
+  if(family)act('society','town:family');
   act('office','civil');
   build('house',-40,10);build('house',-36,10);
   build('farm',-46,16);build('farm',-40,16);build('farm',-46,10);

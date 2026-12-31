@@ -65,6 +65,7 @@
         settle(before,'六曹岁首交接');
       }
       ReignWater.refresh(s);ReignEconomy.irrigate(s);
+      if(s.society?.town?.family)ReignCivic.sync(s,model,ground);
       log('新岁开印。'+(s.drought?'雪水偏少，旱情传至河西。':'祁连融雪，春耕将至。'));
     }
     function day(){
@@ -106,7 +107,7 @@
           // 收租后可能已换宅或添设新工场。开城镇谱后，择业要按新址查路、查岗。
           const refresh=s.tenure&&(renovated||s.day%30===0);
           if(refresh&&s.society?.town)ReignCivic.sync(s,model,ground);
-          if(s.society)ReignSociety.endDay(s,log,settle);
+          if(s.society)ReignSociety.endDay(s,log,settle,model,ground);
           if(refresh&&!s.society?.town)ReignCivic.sync(s,model,ground);
         }
       }
@@ -119,6 +120,8 @@
       const pause=s.domains?.alert===s.turn||renovated||!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
         reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
       s.turn++;s.day++;
+      // 年龄按出生月计算。翻月当天即可入学、就业，毕业者的加薪从这一天起生效。
+      if(s.day%30===1&&s.society?.town?.family)ReignCivic.sync(s,model,ground);
       return pause;
     }
     function advance(n=1,interrupt=true,checkpoint){

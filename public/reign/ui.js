@@ -55,7 +55,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   // 新开任职才自动立两册。旧档、备份与试局直接 enterWorld，保留原来的命令序列。
   function setWorld(next){
-    if(!next.act('society','open')||!next.act('society','town:open'))throw Error('世情簿未能开立');
+    if(!next.act('society','open')||!next.act('society','town:found')||!next.act('society','town:family'))throw Error('世情簿未能开立');
     enterWorld(next);
   }
   function startup(){
@@ -95,7 +95,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       const row=(i,title,hint)=>btn('social:'+i,'<strong>'+title+'</strong><span>'+hint+'</span>','trial-choice');
       return modal('世情试局','<p>按 J 查世情簿。换试局会覆盖本组自动档，正式任职和其他试局单独保存。</p>'+
         (prior?row('resume','继续世情试局',slotName(prior)):'')+
-        ReignTownSamples.map((a,i)=>row('town'+i,a.title,a.hint)).join('')+
+        [2,3,0,1].map(i=>row('town'+i,ReignTownSamples[i].title,ReignTownSamples[i].hint)).join('')+
         ReignSocietySamples.map((a,i)=>row(i,a.title,a.hint)).join(''));
     }
     if(id==='resume')return restore(prior,'auto',social);
@@ -213,7 +213,14 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     $('#rewind').hidden=true;document.body.classList.remove('recalling');
     display(game);
   }
+  // M5 的图层按日期缓存。同日签工、报名或切换同日期的存档也需要更新。
+  function refreshLayers(){
+    if(!globalThis.countyMapLayers?.clearCache)return;
+    globalThis.countyMapLayers.clearCache();
+    dirty(true);
+  }
   function enterWorld(next){
+    refreshLayers();
     rescue=null;display(next);
     game=next;s=game.s;speed=elapsed=0;domains.reset();
     effects.canal=s.domains?'从河流或旧渠连续引到田埂，每块田最多多灌两户。按 G 到水土灾荒勘验。':'缓解缺水田的减产，至多计 24 段。东渠水案另办。';
@@ -327,8 +334,12 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   function paint(){
     if(!s)return;
     frontier.update(s);ReignSeason.sync(s);
-    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===normal?s.homes+' 户':key===social?'世情试局':key===expanded?'六曹试局':key===trial?'试局':key===county?'民生试局':'街坊试局');
+    $('#hud header span').textContent=rank()+' · '+ReignCity.level(s).name+' · '+(key===normal?s.homes+' 户':key===expanded?'六曹试局':key===trial?'试局':key===county?'民生试局':'街坊试局');
     const stats=[['库银',s.money,'两','ledger'],['官粮',s.grain,'石','economy'],['民心',s.trust,'','office'],['户口',s.homes,'户','housing'],['粮价',s.price.toFixed(2),'','economy']];
+    if(key===social){
+      const title=$('#hud header span');
+      title.textContent=title.textContent.replace(/街坊试局$/,'世情试局');
+    }
     $('#stores').innerHTML=stats.map(([name,num,unit,id])=>btn(id,'<span>'+name+'</span><strong>'+num+'</strong>'+unit)).join('');
     const [id,title,desc,where]=task();
     const locked=s.ending||s.review||ReignDomains.locked(s)?'disabled':'';
@@ -476,6 +487,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   function change(module,id){
     const last=s.log.at(-1),year=s.year;
     if(!game.act(module,id))return notify('本次未能执行，请复核条件');
+    if(['employment','education','living','civic'].includes(module)||module==='society'&&id.startsWith('town:'))refreshLayers();
     save();
     if(s.review?.stage==='invite')save('invite');
     if(module==='society'||module==='domains'||Object.hasOwn(ReignDomains.names,module)){
@@ -582,8 +594,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     }else if(id==='build')beginBuild();
     else if(id==='town')domains.town(Number(arg));
     else if(id==='household')housing.person(Number(arg));
-    else if(id==='worker')civic.open('employment',Number(arg));
-    else if(id==='pupil')civic.open('education',Number(arg));
+    else if(id==='worker')civic.open('employment',arg.includes('.')?arg:Number(arg));
+    else if(id==='pupil')civic.open('education',arg.includes('.')?arg:Number(arg));
     else if(id==='housing')housing.open();
     else if(id==='civic')civic.open();
     else if(id==='done')endBuild();

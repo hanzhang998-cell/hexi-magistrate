@@ -60,7 +60,7 @@ const url=process.env.REIGN_URL||'http://127.0.0.1:8090/county/?play';
     assert.equal(await p.locator('#landscape').evaluate(c=>!!c.getContext('2d')),!gl);
     await shot('执印赴任');
     await p.selectOption('#difficulty','gentle');await r('start');
-    assert.deepEqual((await slot()).journal.slice(-3),[[0,'domains','open:gentle'],[0,'society','open'],[0,'society','town:open']]);
+    assert.deepEqual((await slot()).journal.slice(-4),[[0,'domains','open:gentle'],[0,'society','open'],[0,'society','town:found'],[0,'society','town:family']]);
     assert.equal(await p.locator('#stores strong').first().innerText(),'1580');
     await shot('春日街巷',true);await open();await shot('六曹会办');
     await tab('villages');await act('study:1:willow');await act('hire:1');await chart();await shot('城乡家计');

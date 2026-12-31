@@ -2,7 +2,7 @@
 // 对比同一地形、出身与办事顺序的三个难度。只用游戏政令，不补钱粮或改日期。
 const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
-const town=process.argv.includes('--town'),social=town||process.argv.includes('--society');
+const family=process.argv.includes('--family'),town=family||process.argv.includes('--town'),social=town||process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 const modes=['gentle','normal','hard'];
 const summary=modes.map(()=>({scores:[],grain:Infinity,money:Infinity,passed:0}));
@@ -13,7 +13,8 @@ for(const scenario of Object.keys(Reign.stories)){
       const result=summary[i];
       const g=start(scenario,origin,sites[scenario],mode),s=g.s;
       if(social)assert(g.act('society','open'));
-      if(town)assert(g.act('society','town:open'));
+      if(town)assert(g.act('society',family?'town:found':'town:open'));
+      if(family)assert(g.act('society','town:family'));
       const allow=ReignDomains.difficulty[mode];
       const baseline=[s.money-allow.money,s.grain-allow.grain,s.privateMoney,s.trust,s.order,s.defense,s.homes];
       if(last)assert.deepEqual(baseline,last);

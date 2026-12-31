@@ -53,3 +53,30 @@
  .tw-pulse strong,.tw-accounts strong{font-size:17px}
  .sc-book .sc-books{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* 工学分册按人列出，家庭账与成员的签约、报名入口并排。 */
+.tw-ledger{grid-template-columns:minmax(0,40fr) minmax(0,60fr);margin-top:6px}
+.tw-ledger .dm-card+.dm-card{margin-top:9px}
+.tw-ledger .tw-balance,.tw-person{display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid #af905e55;padding:7px 0}
+.tw-ledger .tw-balance{background:#60745614;padding:4px 12px;color:#26544a}
+.tw-ledger .tw-balance strong{font:700 21px var(--kai)}
+.tw-ledger .tw-person b{color:#244e45;font:700 18px var(--kai);margin-right:10px}
+.tw-person small,.tw-person span{color:#634b32;font-size:14px}
+.tw-person span{display:block;overflow-wrap:anywhere}
+.tw-person em{color:#913821;font:700 14px var(--kai)}
+.tw-person .dm-row{justify-content:flex-end;margin:0;gap:4px}
+.domains .tw-ledger button:not(.cross){padding:5px 9px}
+.domains .tw-ledger button.selected{background:#304f47;color:#fff1ce}
+@media(max-width:1160px){
+ .tw-ledger .dm-card{padding:10px}
+ .domains .tw-ledger button:not(.cross){padding:4px 6px}
+}
+.dm-page:has(.tw-ledger) .tw-pulse{padding:4px 0;margin-bottom:7px}
+.dm-page:has(.tw-ledger) .dm-row{margin-block:4px}
+.tw-ledger .tw-person{padding:5px 0}
+.tw-person em{margin-left:8px;white-space:nowrap}
+.tw-person span{display:inline}
+.tw-person small::after{content:"";display:block}
+@media(min-width:1250px){
+ .tw-person .dm-row{flex-shrink:0}
+}

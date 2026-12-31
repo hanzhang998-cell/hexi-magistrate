@@ -1,5 +1,5 @@
 'use strict';
-// 浏览位置只存在六曹视图中。与户籍、就业、教育互查时始终传户号。
+// 浏览位置只存在六曹视图中。户籍按户、工学按人跳转。
 function townPage(s,v,ui){
   const {esc,pick,act}=ui,t=s.society.town;
   const line=html=>'<div class="dm-row">'+html+'</div>';
@@ -19,16 +19,21 @@ function townPage(s,v,ui){
   const figures='<div class="tw-pulse">'+item('城镇在籍',people.length+' 户 · '+t.population+' 人')+
     item('婚入 / 添丁',t.marriages+' / '+t.births+' 人')+item('故去 / 承业',t.deaths+' 人 / '+t.successions+' 户次')+
     item('迁入 / 迁出',t.arrivals+' / '+t.departures+' 人')+'</div>';
+  const unit=t.family?' 人':' 户';
   const policy=line('<b>全城自择</b>'+Object.entries(A.policies).map(([id,name])=>act('policy:'+id,name,id===stats.policy)).join('')+
-    '<span class="dm-note">上月签工 '+(monthly.hire+monthly.swap)+' 户 · 学艺 '+monthly.train+' 户 · 读书 '+monthly.book+' 人 · 拜师 '+monthly.craft+' 人</span>');
+    '<span class="dm-note">上月签工 '+(monthly.hire+monthly.swap)+unit+' · 学艺 '+monthly.train+unit+' · 读书 '+monthly.book+' 人 · 拜师 '+monthly.craft+' 人</span>');
   const filters={all:'全城',recent:'上月有变动',match:'可婚配',heir:'已承业',study:'在学',poor:'家银不足一两',hold:'已暂缓',away:'待安置'};
+  if(t.family)Object.assign(filters,{earners:'多人签工',siblings:'子女同读',personal:'亲办成员'});
   const filter=Object.hasOwn(filters,v.filter)?v.filter:'all';
   const rows=people.filter(p=>{
     const h=t.rows[p.id];
     if(filter==='recent')return h.choice?.kind;
     if(filter==='match'){const q=K.proposal(s,p.id);return q&&!q.reason}
     if(filter==='heir')return h.inheritance.length;
-    if(filter==='study')return E.child(s,p).school;
+    if(filter==='study')return t.family?E.members(s,p).some(c=>c.school):E.child(s,p).school;
+    if(filter==='earners')return J.members(s,p).filter(w=>J.job(s,w)).length>=2;
+    if(filter==='siblings')return E.members(s,p).filter(c=>c.school).length>=2;
+    if(filter==='personal')return h.people.some(m=>!m.died&&m.hold);
     if(filter==='poor')return p.money<1;
     if(filter==='hold')return h.choice?.hold;
     if(filter==='away')return p.address==='waiting';
@@ -44,7 +49,9 @@ function townPage(s,v,ui){
   const next=(shift,title)=>pick('house',rows[(index+shift+rows.length)%rows.length].id,title,false);
   const nav=line(select+'<b>'+rows.length+' 户</b>'+(p?'<select data-d-select="house" aria-label="城镇户号">'+options.join('')+'</select>'+
     next(-1,'上一户')+next(1,'下一户'):'')+(latest?'<button data-d-link="town:'+latest.id+'">最近承业</button>':''));
-  const head=figures+policy+nav;
+  const upgrade=t.family?'':line(act('family','开启分业共学')+
+    '<span class="dm-note">沿用在籍家人和现有工学，按人记账。启用后请用新版续玩。</span><button data-d-link="export">先备份</button>');
+  const head=upgrade+figures+policy+nav;
   if(!p)return head+card('本栏暂无住户',line(pick('filter','all','返回全城',false)));
   const h=t.rows[p.id],c=E.child(s,p),w=s.employment.workers[p.id],job=J.job(s,p),school=s.education.schools.find(u=>u.key===c.school);
   const choice=h.choice||A.detail(s,p.id),home=s.living.houses.find(u=>u.x+','+u.z===p.address);
@@ -69,7 +76,7 @@ function townPage(s,v,ui){
     const ties=[parent?'亲长 '+parent.name+(parent.mate?'、'+names(parent.mate):''):'',m.mate?'配偶 '+names(m.mate):''].filter(Boolean);
     return '<tr class="'+(m.died?'tw-gone':m.id===h.head?'tw-head':'')+'"><td>'+m.gen+' 世</td><td><b>'+esc(m.name)+'</b> · '+role+
       '</td><td>'+age+' 岁 · '+esc(m.trait)+'</td><td>'+ties.map(esc).join('<br>')+'</td><td>'+
-      esc(m.died?date(m.died)+'殁':m.qualification||(m.id===h.pupil&&c.school?'在学':'在籍'))+'</td></tr>';
+      esc(m.died?date(m.died)+'殁':m.qualification||((t.family?E.member(s,p,m.id)?.school:m.id===h.pupil&&c.school)?'在学':'在籍'))+'</td></tr>';
   }).join('');
   const family=card('城镇家谱 · '+h.people.filter(m=>!m.died).length+' 人同户',
     (h.inheritance.length?note('最近承业　'+names(h.inheritance.at(-1).from)+' → '+p.name+' · '+date(h.inheritance.at(-1).n)): '')+
@@ -78,5 +85,43 @@ function townPage(s,v,ui){
     '<div class="tw-tree"><table><thead><tr><th>世次</th><th>姓名与分工</th><th>年岁与性情</th><th>亲属</th><th>生卒与课业</th></tr></thead><tbody>'+pedigree+'</tbody></table></div>');
   const heirs=h.inheritance.slice().reverse().map(a=>note(date(a.n)+'　'+names(a.from)+' → '+names(a.to)+'。承银 '+cash(a.money)+'，'+address(a.address)+'，'+a.job+'。')).join('');
   const history=card('承业与家事',heirs+h.events.map(note).join('')||note('立谱后会记下婚育、交割与工学变动。'));
+  if(t.family){
+    const b=TownFamily.budget(s,p),workers=new Map(b.adults.map(a=>[a.mid,a]));
+    const aim=h.aim||'balance',tree=v.mode==='tree',ledger=v.mode==='ledger';
+    const tabs=line(pick('mode','work','分业共学',!tree&&!ledger)+pick('mode','tree','世系与婚书',tree)+
+      pick('mode','ledger','家事簿',ledger)+'<span class="dm-fill"></span>'+link('household','查户籍'));
+    const terms=Object.entries(TownFamily.aims).map(([key,title])=>key===aim?
+      '<button class="selected" disabled>'+title+'</button>':act('aim:'+p.id+':'+key,title)).join('');
+    const firm=choice.hold||stats.policy==='pause';
+    const account=card('第 '+p.id+' 户 · '+esc(p.name)+'家　<small>'+address(p.address)+'</small>',
+      '<div class="tw-accounts">'+item('家中现银',cash(p.money))+item('合计月工钱',fen(b.income))+
+      item('日用与房租',fen(b.expense+b.rent))+item('每月修课',fen(b.tuition))+'</div>'+
+      '<div class="tw-balance"><span>预计每月结余</span><strong class="'+(b.spare<0?'dm-warn':'')+'">'+
+      (b.spare>0?'+':'')+fen(b.spare)+'</strong></div>'+line(terms)+
+      line(act((choice.hold?'release:':'hold:')+p.id,choice.hold?'恢复本户自择':'暂缓本户自择')+
+        '<small>'+(firm?'暂停自行择业与报名':'月末按家计与本人意愿商议')+'</small>')+
+      (choice.manual?note('旧册保留亲办安排 · '+choice.manual):''));
+    const jump=(k,id,title)=>'<button data-d-link="'+k+':'+id+'">'+title+'</button>';
+    const entries=h.people.filter(m=>!m.died).map(m=>{
+      const adult=workers.get(m.id),pupil=E.member(s,p,m.id),age=Math.floor((n-m.born)/12);
+      const place=adult&&J.job(s,adult),classroom=pupil?.school&&s.education.schools.find(v=>v.key===pupil.school);
+      const study=classroom?classroom.name+' · '+pupil.progress[E.courses[classroom.kind].craft?'craft':'book']+'/'+E.total+
+        ' 课'+(pupil.pause?' · 停课':''):m.qualification||'';
+      const hand=adult&&!adult.studying?adult.job+' · '+(place?place.name:'散工')+'　'+fen(J.wage(s,adult)):'';
+      const status=[hand,study].filter(Boolean).join(' / ')||(age<7?'尚未适龄':adult?.studying?'本月停工':'未入学');
+      const held=!!m.hold,eligible=age>=7&&!m.died;
+      const buttons=(adult?jump('worker',adult.id,'就业'):'')+(pupil?jump('pupil',pupil.id,'教育'):'')+
+        (eligible?act((held?'free:':'keep:')+p.id+':'+m.id,held?'恢复自择':'暂缓本人'):'');
+      return '<div class="tw-person"><div><b>'+esc(m.name)+'</b><small>'+(m.id===h.head?'户主 · ':'')+
+        age+' 岁 · '+m.trait+'</small><span>'+esc(status)+'</span>'+(held?'<em>'+esc(m.hold)+'</em>':'')+'</div>'+
+        '<div class="dm-row">'+buttons+'</div></div>';
+    }).join('');
+    const roster=card('家人名册　<small>'+b.adults.filter(a=>J.job(s,a)).length+' 人签工 · '+b.students.length+' 人在读</small>',
+      entries+note('亲办工学仅暂缓本人，其他家人仍可自择。成年人就学期间停工，学成加薪随本人。退学后须亲自重新报名。'));
+    const decisions=card('上次家议 · '+esc(choice.action),
+      note(choice.reason)+(choice.work?note('差事　'+choice.work):'')+(choice.study?note('学业　'+choice.study):''));
+    return head+(hint?note(hint):'')+tabs+'<div class="dm-grid tw-grid tw-ledger"><div>'+account+decisions+'</div><div>'+
+      (tree?family:ledger?history:roster)+'</div></div>';
+  }
   return head+(hint?note(hint):'')+'<div class="dm-grid tw-grid"><div>'+book+plans+'</div><div>'+family+history+'</div></div>';
 }

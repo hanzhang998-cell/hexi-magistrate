@@ -2,6 +2,12 @@
 (function(root){
   'use strict';
   function sync(s,model,ground){
+    // 迁入当日先按原户籍登记成员，再逐人核对雇契。
+    if(s.society?.town?.family){
+      ReignEducation.sync(s,model,ground);
+      ReignEmployment.sync(s,model,ground);
+      return;
+    }
     ReignEmployment.sync(s,model,ground);
     ReignEducation.sync(s,model,ground);
   }
@@ -18,6 +24,7 @@
   }
   function month(s,model,ground,log){
     // 经济模块已决定本月运行的设施和迁入迁出，学费先入账，随后再由住户支付租金。
+    if(s.society?.town?.family)ReignEducation.sync(s,model,ground);
     ReignEmployment.month(s,model,ground,log);
     ReignEducation.month(s,model,ground,log);
   }

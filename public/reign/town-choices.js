@@ -56,6 +56,7 @@
   }
   // 只在主线成功办理个人命令后调用。促成自主行为的内部 act 不经此入口。
   function manual(s,type,id){
+    if(town(s)?.family)return TownFamily.manual(s,type,id);
     const t=town(s);
     if(!t?.choices||typeof id!=='string')return false;
     const titles=type==='employment'?{quit:'解约',hire:'签约',find:'求工',train:'转业'}:
@@ -119,7 +120,8 @@
     }
     last[kind]++;
     if(kind==='train')last.cost+=30;
-    SocietyTownKin.record(s,r.h,title+'。'+text);
+    if(r.family)TownFamily.changed(s,r.family,r.p.mid,kind,title,text);
+    else SocietyTownKin.record(s,r.h,title+'。'+text);
   }
   // 只签实际加薪的差事。顾家户将通勤看得更重，手头紧时降低转工门槛。
   function worth(r,gain,d){
@@ -161,7 +163,7 @@
       const x=gain(a),y=gain(b);
       if(!worth({...a,w:A},x,a.w.distance)||!worth({...b,w:B},y,b.w.distance))return false;
       done=true;
-      const text=(r,other,delta)=>'同第 '+other.p.id+' 户换至'+place(other.site)+'做'+r.p.job+'，通勤 '+r.w.distance+' 步，月增 '+delta+' 分。';
+      const text=(r,other,delta)=>'同第 '+(other.p.house||other.p.id)+' 户换至'+place(other.site)+'做'+r.p.job+'，通勤 '+r.w.distance+' 步，月增 '+delta+' 分。';
       record(s,a,'swap',text(a,b,x-a.gain));record(s,b,'swap',text(b,a,y-b.gain));
       return true;
     }finally{
@@ -262,6 +264,11 @@
     const t=town(s),a=t?.choices,n=period(s);
     if(!a||s.review||s.ending||s.day%30||a.lastMonth>=n)return false;
     a.lastMonth=n;a.last=count();
+    if(t.family){
+      TownFamily.month(s,{styles,openings,exchanges,limits:limits[a.policy]});
+      for(const k of Object.keys(a.total))a.total[k]+=a.last[k];
+      return true;
+    }
     const people=s.living.people,rows=[],rents=new Map(s.living.houses.map(h=>[h.x+','+h.z,money(h.rent)]));
     const expense=ReignHomes.expense(s);
     // 每月轮换查看顺序，不让固定的前几十户长期独占空缺与学额。

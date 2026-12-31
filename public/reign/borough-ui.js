@@ -94,8 +94,9 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     const moves=p.history.slice().reverse().map(m=>'<p>'+day(m)+'　'+address(m.from)+' → '+address(m.to)+'　'+m.reason+'</p>').join('');
     const work=s.tenure&&ReignEmployment.job(s,p),child=s.tenure&&ReignEducation.child(s,p);
     const school=child?.school&&s.education.schools.find(h=>h.key===child.school);
-    const detail=s.tenure?line(button('employment:'+p.id,'就业 · '+(work?.name||'散工'))+
-      button('education:'+p.id,'教育 · '+(school?.name||child?.qualification||'未入学'))):'';
+    const family=s.society?.town?.family&&TownFamily.profile(s,p.id);
+    const detail=s.tenure?line(button('employment:'+p.id,'就业 · '+(family?family.jobs+' 人签工':work?.name||'散工'))+
+      button('education:'+p.id,'教育 · '+(family?family.pupils+' 人在读':school?.name||child?.qualification||'未入学'))):'';
     const right=section(p.name+'　'+p.job,row('现居',address(p.address))+row('月入 / 现银',p.income.toFixed(2)+' / '+p.money.toFixed(2)+' 两')+
       row('缘由',p.reason)+detail+
       (s.society?line('<button class="bh-btn" data-reign="town:'+p.id+'">城镇家谱 ›</button>'):'')+links,stamp('第 '+p.id+' 户'))+

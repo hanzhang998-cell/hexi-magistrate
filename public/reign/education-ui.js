@@ -22,7 +22,7 @@ function educationDesk(api){
       const c=E.child(s,p),place=schoolOf(e,c.school);
       const status=c.qualification?c.qualification+' · '+c.score+' 分':place?(c.pause?'停课 · ':'')+place.name:'未报名';
       return '<button class="bh-option" data-edu="pick:'+p.id+'" aria-pressed="'+(p.id===selected)+'">'+
-        '<strong>'+c.name+'　'+E.age(s,c)+' 岁</strong><span>'+p.name+'户 · '+p.id+'</span>'+
+        '<strong>'+c.name+'　'+E.age(s,c)+' 岁</strong><span>'+p.name+'户 · '+(c.house?'学号 ':'')+p.id+'</span>'+
         '<em>'+status+'</em></button>';
     }).join('');
     return section('子弟名册　<small>在籍 '+enrolled+' 人 · 开办学额 '+capacity+'</small>',
@@ -59,33 +59,45 @@ function educationDesk(api){
   }
   function card(s,p,place){
     const c=E.child(s,p),here=schoolOf(s.education,c.school);
-    const links=btn('person:'+p.id,'查户籍')+btn('employment:'+p.id,'看就业')+
-      (s.society?'<button class="bh-btn" data-reign="town:'+p.id+'">城镇家谱</button>':'');
-    const heading='<div class="edu-identity"><b>'+p.name+'户 · '+p.job+'</b><span>家存 '+p.money.toFixed(2)+' 两</span>'+links+'</div>';
+    const house=c.house??p.id,family=!!c.house,adult=family&&E.age(s,c)>=18;
+    const links=btn('person:'+house,'查户籍')+btn('employment:'+p.id,adult?'看本人就业':family?'看户主就业':'看就业')+
+      (s.society?'<button class="bh-btn" data-reign="town:'+house+'">城镇家谱</button>':'');
+    const siblings=family?E.members(s,house):[];
+    const select=siblings.length>1?'<label>同户 <select data-edu="family" aria-label="同户子弟">'+
+      siblings.map(a=>'<option value="'+a.id+'"'+(a===c?' selected':'')+'>'+a.name+' · '+E.age(s,a)+' 岁'+
+        (a.school?' · 在读':a.qualification?' · '+a.qualification:'')+'</option>').join('')+'</select></label>':'';
+    const heading='<div class="edu-identity"><b>'+p.name+'户'+(family?'':' · '+p.job)+'</b><span>家存 '+p.money.toFixed(2)+
+      ' 两</span>'+select+links+'</div>';
     if(c.qualification){
       const pay=(s.year-1)*12+Math.ceil(s.day/30)>c.completed?'每月已增收':'下月起增收';
       const from=c.graduated;
       return heading+'<div class="edu-result"><strong>'+c.qualification+'</strong><span>'+
-        Reign.date(from.year,from.day)+'　'+from.name+'<br>'+c.score+
-        ' 分　'+(s.society?.town?'本人学成加薪 '+silver(c.raise)+'，本月全户取最高 '+silver(E.bonus(s,p)):pay+' '+silver(c.raise))+'</span></div>'+history(c);
+        (from?Reign.date(from.year,from.day)+'　'+from.name+'<br>':'')+c.score+
+        ' 分　'+(family?(adult?pay:'成年做工时本人加薪')+' '+silver(c.raise):
+          s.society?.town?'本人学成加薪 '+silver(c.raise)+'，本月全户取最高 '+silver(E.bonus(s,p)):pay+' '+silver(c.raise))+'</span></div>'+history(c);
     }
     const q=E.quote(s,p,place.key);
     const steps=place.kind==='basic'?'本坊':q.distance<0?'未通':q.distance+' 步';
     const means=q.available<0?'缺 '+silver(-q.available):'余 '+silver(q.available);
     const progress='<div class="edu-progress"><span>'+steps+'</span><progress value="'+q.progress+'" max="'+E.total+'"></progress>'+
       '<span>'+q.progress+'/'+E.total+' 课 · 还需 '+q.months+' 月</span></div>';
-    const costs='<div class="edu-cost">'+[['学费',q.fee],['误工',q.lost],['官助',q.aid],['每月实扣',q.cost]]
+    const costs='<div class="edu-cost">'+[['学费',q.fee],[adult?'路费':'误工',q.lost],['官助',q.aid],['每月实扣',q.cost]]
       .map(([title,value])=>'<div>'+title+'<b>'+silver(value)+'</b></div>').join('')+'</div>';
-    const state=q.reason?note((q.attending?'将停课 · ':'')+q.reason,true):note('月入 '+silver(q.wage)+
+    const budget=family?note((adult?'入学停工'+(q.forgone?'，月少挣 '+silver(q.forgone):'')+'。':'')+
+      '全家月入 '+silver(q.wage)+(q.attending?'，同户先扣课费 ':'，同户另留课费 ')+silver(q.reserved)+'。计入积蓄、扣除日用和房租后'+means+'。'):'';
+    const state=q.reason?note((q.attending?'将停课 · ':'')+q.reason,true):family?'':note('月入 '+silver(q.wage)+
       '，计入积蓄、扣除日用和房租后'+means+'。'+(q.attending?'月末上课结算。':''));
     const actions=here?(here===place?'':btn('origin','回到'+here.name))+btn('leave:'+p.id,'退学 · 保留课业'):
       btn('enroll:'+p.id+':'+place.key,q.course.craft?'报名学徒':'报名就读','bh-primary',!!q.reason);
-    return heading+progress+costs+state+line(actions)+history(c);
+    return heading+progress+costs+budget+state+line(actions)+history(c);
   }
   function render(id){
     const {s}=api.game(),e=s.education;
     if(!e)return note('立契后可为本县城镇住户的子弟择校。');
-    if(Number.isInteger(id)){
+    const family=!!s.society?.town?.family;
+    if(family&&id?.house)id=E.member(s,id.house,id.mid)?.id??id.house;
+    if(Number.isInteger(id)||family&&typeof id==='string'&&E.child(s,id)){
+      id=E.child(s,id)?.id??id;
       selected=id;query='';group='all';error='';
       key=E.child(s,id)?.school||E.child(s,id)?.graduated?.key||'basic';
     }else if(id?.key&&schoolOf(e,id.key)){
@@ -93,7 +105,8 @@ function educationDesk(api){
     }
     let place=schoolOf(e,key)||e.schools[0];
     key=place.key;
-    const rows=s.living.people.filter(p=>{
+    const pupils=family?s.living.people.flatMap(p=>E.members(s,p).map(c=>({id:c.id,name:p.name,job:p.job,money:p.money}))):s.living.people;
+    const rows=pupils.filter(p=>{
       const c=E.child(s,p);
       if(group==='current'&&!c.school||group==='done'&&!c.qualification||group==='class'&&c.school!==key)return false;
       return !query||[p.name,p.job,c.name,String(p.id)].some(t=>t.includes(query));
@@ -105,10 +118,12 @@ function educationDesk(api){
       key=place.key;
     }
     selected=p?.id;
-    const title=p?E.child(s,p).name+' · '+E.age(s,p)+' 岁 <em class="bh-stamp">第 '+p.id+' 户</em>':'学堂名录';
+    const title=p?E.child(s,p).name+' · '+E.age(s,p)+' 岁 <em class="bh-stamp">第 '+(E.child(s,p).house??p.id)+' 户</em>':'学堂名录';
     const guide='<details class="edu-history"><summary>读书、拜师与出路</summary>'+
-      note('每户登记一名子弟。营造乡学、州学、工坊和行会馆，拨足运维款后可增学额。通学超过 48 步、家计不足或停运时暂缓课业，当月不收费。拆除后保留已修课数。')+
-      note('读书与手艺各修 12 课，同类可转学。学徒出师成为工匠，月增收 0.34 两。读书结业按资质、学堂和通学路考试，满 15 岁且 85 分可入仕，月增收 0.48 两，其余月增收 0.22 两。'+(s.society?.town?'每名子弟只能学成一次。全户取在世者中最高一份加薪，学成次月起生效。':'每户只能学成一次。'))+'</details>';
+      note((family?'同户子弟分别占用学额，共用家银。成年者入学先解约，在读停散工，只收学费、路费。委招避开暂缓或已退学者。':'每户登记一名子弟。')+
+        '营造乡学、州学、工坊和行会馆，拨足运维款后可增学额。通学超过 48 步、家计不足或停运时暂缓课业，当月不收费。拆除后保留已修课数。')+
+      note('读书与手艺各修 12 课，同类可转学。学徒出师成为工匠，月增收 0.34 两。读书结业按资质、学堂和通学路考试，满 15 岁且 85 分可入仕，月增收 0.48 两，其余月增收 0.22 两。'+
+        (family?'每人只能学成一次。学成次月起，本人年满十八做工时领加薪。':s.society?.town?'每名子弟只能学成一次。全户取在世者中最高一份加薪，学成次月起生效。':'每户只能学成一次。'))+'</details>';
     return '<div class="bh-grid edu-desk"><div>'+list(s,rows)+policy(e)+'</div><div>'+
       section('择校与学额',picker(s,place))+section(title,(p?card(s,p,place):note('请从名册选择一户。'))+
       (error?note(error,true):'')+guide)+'</div></div>';
@@ -130,13 +145,23 @@ function educationDesk(api){
     };
     const select=root.querySelector('[data-edu="school"]');
     select.onchange=()=>{key=select.value;error='';api.refresh()};
+    const family=root.querySelector('[data-edu="family"]');
+    if(family)family.onchange=()=>{
+      const c=E.child(api.game().s,family.value);
+      selected=c.id;key=c.school||c.graduated?.key||key;
+      query=error='';group='all';api.refresh();
+    };
     const list=root.querySelector('.edu-pupils'),current=list.querySelector('[aria-pressed=true]');
     if(current)list.scrollTop=current.offsetTop-list.offsetTop;
     for(const button of root.querySelectorAll('button[data-edu]'))button.onclick=()=>{
       const {s}=api.game(),e=s.education;
       const cmd=button.dataset.edu,[verb,arg]=cmd.split(':');
       error='';
-      if(verb==='person'||verb==='employment')return api[verb](+arg);
+      if(verb==='person')return api.person(+arg);
+      if(verb==='employment'){
+        const c=E.child(s,arg);
+        return api.employment(c.house&&E.age(s,c)>=18?{house:c.house,mid:c.mid}:c.house??c.id);
+      }
       if(verb==='visit'){
         const v=schoolOf(e,key);
         if(v&&v.kind!=='basic')return api.visit(v.x,v.z,v.name);
@@ -144,7 +169,7 @@ function educationDesk(api){
       else if(verb==='view'){group=arg;query=''}
       else if(verb==='origin')key=E.child(s,selected)?.school||'basic';
       else if(verb==='pick'){
-        selected=+arg;
+        selected=E.child(s,arg).id;
         key=E.child(s,selected)?.school||E.child(s,selected)?.graduated?.key||key;
       }else{
         if(verb==='leave')group='all';

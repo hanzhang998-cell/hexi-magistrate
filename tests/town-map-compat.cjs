@@ -14,10 +14,15 @@ if(!globalThis.CountyMap){
       for(const walled of [true,false]){
         const g=start('town','scholar',{mapVersion:3,biome,size,walled,seed:2515}),s=g.s;
         assert.equal(s.map.biome,biome);assert.equal(s.map.size,size);assert.equal(s.map.walled,walled);
-        for(const id of ['open','town:open','town:match:121','town:policy:study'])assert(g.act('society',id),id);
+        for(const id of ['open','town:found','town:family','town:match:121','town:policy:study'])assert(g.act('society',id),id);
+        assert(g.act('education','enroll:121:basic'));
+        assert(g.act('education','enroll:121.5:basic'));
         assert.equal(g.advance(60,false).ran,60);
         assert.equal(Object.keys(s.society.town.rows).length,s.living.people.length);
         assert.equal(s.society.town.choices.lastMonth,2);
+        assert.equal(s.education.children['121.5'].progress.book,4);
+        assert.equal(s.education.children[121].progress.book,4);
+        assert.equal(s.employment.workers['121.2'].mid,2);
         const save=g.file();
         assert(valid(save));
         assert.deepEqual(load(save).s,s);

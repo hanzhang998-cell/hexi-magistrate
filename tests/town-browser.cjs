@@ -38,7 +38,7 @@ const url=process.env.REIGN_URL||'http://127.0.0.1:8123/county/?play';
   }
   try{
     await start();await r('start');
-    const official=await slot();assert.deepEqual(official.journal.at(-1),[0,'society','town:open']);
+    const official=await slot();assert.deepEqual(official.journal.at(-1),[0,'society','town:family']);
     await p.keyboard.press('j');await town();assert.equal(await house(),'121');
     await trial('town0');assert.equal(await house(),'121');
     assert.match(await read(),/马怀秋/);await shot('老坊迎亲');
