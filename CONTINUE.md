@@ -2,13 +2,13 @@
 
 开发目标是 Steam 离线单机。当前可用 PC 浏览器单文件和桌面候选包，尚未上架。
 
-## 当前接续点 · PC 世情版 1.3.0-dev.1
+## 当前接续点 · PC 城镇家族版 1.3.0-dev.2
 
-分支 dev/simulation 从 5d503f5 接续。S1 至 S6 的可玩代码为 c73cfed，先读[执行记录](docs/simulation/执行计划.md)、[验收和后续](docs/simulation/验收.md)、[试玩说明](docs/simulation/试玩指南.md)。标题页选「世情试局」，或新任后按 J。旧档按需开册。
+分支 `dev/simulation`，城镇代码 `c79e014`，上版世情簿 `8527aef`。先读[城镇接续与验收](docs/simulation/城镇接续.md)、[试玩说明](docs/simulation/试玩指南.md)、[世情簿 S1 至 S6](docs/simulation/执行计划.md)。从标题页选「世情试局 → 老坊迎亲 / 曹家接业」。
 
-- 保留 Antigravity 地图开发分支。公共入口 public/county/index.html 仅新增七行任职资源引用。独立合并验证时应检查新坐标与地契、租户、灾害和旧存档的对应关系。
-- 正式界面新任由 beginTerm 启用世情簿。底层 Reign.campaign 为旧档重放保留原流程，脚本显式执行 g.act('society','open')。四个试局来自 scripts/society-examples.cjs。变更后重跑 npm run samples:society、npm test、npm run test:society:years 和两种画面。
-- 本分支用 python3 scripts/package-society.py 重建试玩包。保留原来 PC 版和六曹版的历史包。原生验收日志在 [GitHub Actions](https://github.com/hanzhang998-cell/hexi-magistrate/actions/runs/52890663205)。
+- 反重力维护 `dev/map-overhaul`。本分支沿用原地图，按户号接入住址、地契、就业和教育。与地图分支 `5c0d3d0` 的试合并通过，未向地图分支或主线写入。后续地图变更仍需重新核对。
+- 正式界面新任经 `setWorld` 顺序开世情簿、城镇家谱，读档直接走 `enterWorld`。保留旧任的重放路径，脚本新局需显式调用 `g.act('society','open')` 和 `g.act('society','town:open')`。不要在底层 `Reign.campaign` 中自动补命令。
+- 变更后按需重建 `npm run samples:town`，保留四份原世情样档的旧版校验值。运行 `npm test`、`npm run test:town:years` 和两种画面实测。用 `python3 scripts/package-society.py` 打包。见[双平台原生验收](https://github.com/hanzhang998-cell/hexi-magistrate/actions/runs/52893244228)。
 
 ## 前版记录 · PC 1.2.0-rc.1
 

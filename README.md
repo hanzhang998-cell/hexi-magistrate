@@ -2,13 +2,13 @@
 
 **换电脑继续开发请先读 [接手指南](CONTINUE.md)**，再看[画风与素材索引](docs/河西守令/README.md)和[玩法决策与开发计划](docs/河西守令/开发计划.md)。当前美术基准是 E2 淡墨街巷，旧版写实沙盘独立保留。
 
-## PC 世情版 · 1.3.0-dev.1
+## PC 城镇家族版 · 1.3.0-dev.2
 
-[下载世情版离线试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/simulation/hexi-simulation.zip) · [玩法与存档](docs/simulation/试玩指南.md) · [验收和改动](docs/simulation/验收.md) · [开发记录](docs/simulation/执行计划.md)
+[下载 PC 离线试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/simulation/hexi-simulation.zip) · [玩法与存档](docs/simulation/试玩指南.md) · [城镇接续与验收](docs/simulation/城镇接续.md) · [前版世情簿](docs/simulation/验收.md)
 
-解压后用电脑打开「河西守令.html」，选「世情试局 → 柳湾失银」。查证失银、拨粮平诉，或换「秋日承业」查三代家谱和庄田租账。按 J 查世情，G 开六曹。新任自动开册，旧任可先备份再自行开册。四个试局与正式任职分开保存。
+解压后在电脑打开「河西守令.html」，选「世情试局 → 老坊迎亲」为马家登记婚书，或选「曹家接业」看承业前后的家计与学籍。在「城镇家谱」选「上月有变动」，可看各户为何换工、求学或拜师。另有四个田户、案情与仕途试局。六个试局共用独立自动档，和正式任职分开保存。
 
-本开发分支为 dev/simulation，基于 5d503f5 的县城地图，未合入并行开发的新版地图。下方 1.2 桌面预发布包保留原有功能。
+新任自动开册。旧任先导出备份，按 J 进入世情簿，选「城镇家谱 → 开城镇家谱」。按 G 开六曹。本分支 dev/simulation 沿用 5d503f5 的地图。新版地图由 dev/map-overhaul 独立开发，合并兼容性在临时目录验证。
 
 ## 上一版 PC 试玩 · 1.2.0-rc.1
 
