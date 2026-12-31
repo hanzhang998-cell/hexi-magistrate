@@ -5,17 +5,25 @@ const {pathToFileURL}=require('node:url');
 const {storage}=require('./files.cjs');
 const html=path.join(__dirname,'index.html'),url=pathToFileURL(html).href;
 app.setName('河西守令');
-app.setPath('userData',path.join(app.getPath('appData'),'HexiMagistrate'));
-let win;
+// Windows 的已知文件夹不一定随 APPDATA 环境变量变化。允许在离线复测中显式隔离用户目录。
+const override=app.commandLine.getSwitchValue('user-data-dir');
+const profile=path.isAbsolute(override)?override:path.join(app.getPath('appData'),'HexiMagistrate');
+app.setPath('userData',profile);
+app.setPath('sessionData',profile);
+let win,closing=false;
 if(!app.requestSingleInstanceLock())app.quit();
 else{
-  app.on('second-instance',()=>{if(win){win.restore();win.focus()}});
+  app.on('second-instance',()=>{
+    if(win&&!win.isDestroyed()&&!closing){if(win.isMinimized())win.restore();win.focus()}
+  });
+  app.on('before-quit',()=>{closing=true});
   app.on('window-all-closed',()=>app.quit());
   app.whenReady().then(async()=>{
     const dir=path.join(app.getPath('userData'),'saves');
     const saves=storage(dir);
     const allowed=e=>win&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&e.senderFrame.url===url;
-    for(const [channel,handler] of Object.entries({'slot-read':saves.read,'slot-write':saves.write,'slot-recovered':saves.recovered})){
+    for(const [channel,handler] of Object.entries({'slot-read':saves.read,'slot-write':saves.write,'slot-recovered':saves.recovered,
+        'slot-backup':saves.backup,'slot-recover':saves.recover})){
       ipcMain.on(channel,(e,...args)=>{
         try{e.returnValue=allowed(e)?handler(...args):false}
         catch{e.returnValue=false}
@@ -30,13 +38,17 @@ else{
       backgroundColor:'#eedcbc',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),
         contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,webviewTag:false,spellcheck:false}});
     win.setMenu(null);
+    win.on('close',()=>{closing=true});
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     win.webContents.on('will-navigate',e=>e.preventDefault());
     win.webContents.on('before-input-event',(e,input)=>{
-      if(input.type==='keyDown'&&input.key==='F11'){e.preventDefault();win.setFullScreen(!win.isFullScreen())}
+      if(input.type==='keyDown'&&input.key==='F11'){
+        e.preventDefault();
+        if(!input.isAutoRepeat)win.setFullScreen(!win.isFullScreen());
+      }
     });
     win.webContents.on('render-process-gone',(_e,details)=>{
-      if(details.reason==='clean-exit'||!win||win.isDestroyed())return;
+      if(closing||details.reason==='clean-exit'||!win||win.isDestroyed())return;
       const choice=dialog.showMessageBoxSync(win,{type:'warning',title:'河西守令',message:'画面意外关闭。可回到标题页继续最近一次存档。',buttons:['重新打开','退出']});
       if(choice===0)win.loadFile(html);else app.quit();
     });

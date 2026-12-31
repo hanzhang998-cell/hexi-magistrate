@@ -89,9 +89,10 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
         ReignDomainSamples.map((a,i)=>row(i,a.title,a.hint)).join(''));
       return;
     }
+    if(id==='resume')return restore(prior,'auto',expanded);
     try{
       const sample=ReignDomainSamples[id];
-      const next=Reign.load(id==='resume'?prior:JSON.stringify(sample.game),terrain.kind);
+      const next=Reign.load(JSON.stringify(sample.game),terrain.kind);
       key=expanded;setWorld(next);
       if(sample){fly(sample.view);notify('按 G 进入六曹 · '+sample.hint)}
     }catch{key=normal;message('无法读入','六曹试局无法复原，请使用本版存档。')}
@@ -106,11 +107,14 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function playTrial(id){
     try{
-      const raw=id==='resume'?readSlot('auto',trial):JSON.stringify(ReignCitySamples[id].game);
-      const next=Reign.load(raw,terrain.kind);
-      key=trial;
-      setWorld(next);
-      if(!s.review&&!s.ending){
+      if(id==='resume'){
+        if(!restore(readSlot('auto',trial),'auto',trial))return;
+      }else{
+        const next=Reign.load(JSON.stringify(ReignCitySamples[id].game),terrain.kind);
+        key=trial;
+        setWorld(next);
+      }
+      if(!s.review&&!s.ending&&!ReignDomains.locked(s)){
         beginBuild();
         fly(s.city.tier===4?['西门新城',-39,9,21,-.26,.69]:sights.plain);
         notify(id==='0'?'点左上角「县城」核对扩城条件':'点左上角「营造总册」查阅职权与建筑');
@@ -127,8 +131,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
         ReignBoroughSamples.map(({title},i)=>entry(i,title,hints[i])).join(''));
       return;
     }
+    if(id==='resume')return restore(previous,'auto',quarter);
     try{
-      const next=Reign.load(id==='resume'?previous:JSON.stringify(ReignBoroughSamples[id].game),terrain.kind);
+      const next=Reign.load(JSON.stringify(ReignBoroughSamples[id].game),terrain.kind);
       key=quarter;
       setWorld(next);
       if(!s.review&&!s.ending){
@@ -146,9 +151,10 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
         ReignCivicSamples.map(({title,hint},i)=>entry(i,title,hint)).join(''));
       return;
     }
+    if(id==='resume')return restore(previous,'auto',county);
     try{
       const sample=ReignCivicSamples[id];
-      const next=Reign.load(id==='resume'?previous:JSON.stringify(sample.game),terrain.kind);
+      const next=Reign.load(JSON.stringify(sample.game),terrain.kind);
       key=county;
       setWorld(next);
       if(!s.review&&!s.ending){
@@ -183,7 +189,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     display(game);
   }
   function setWorld(next){
-    display(next);
+    rescue=null;display(next);
     game=next;s=game.s;speed=elapsed=0;domains.reset();
     effects.canal=s.domains?'从河流或旧渠连续引到田埂，每块田最多多灌两户。按 G 到水土灾荒勘验。':'缓解缺水田的减产，至多计 24 段。东渠水案另办。';
     $('#arrival').hidden=true;
@@ -194,9 +200,39 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
     else if(s.frontier)fly([sights.city[0],0,1,s.frontier.stage?(s.frontier.ring==='inner'?36:55):29,.29,.83]);
     else if(cam.view.x!==sights.gate[1]||cam.view.z!==sights.gate[2]||cam.view.name!==sights.gate[0])fly(sights.gate);
   }
-  function restore(json){
-    try{setWorld(Reign.load(json,terrain.kind))}
-    catch{message('无法读入','存档不完整，或属于不同版本。当前进度已保留。')}
+  // 文件结构完好也可能含有失效政令。先完整重演备份，确认后才恢复对应档位。
+  let rescue;
+  function restore(json,slot,prefix=key){
+    rescue=null;
+    let next;
+    try{next=Reign.load(json,terrain.kind)}
+    catch{
+      if(slot&&window.hexiFiles?.backup){
+        try{
+          const raw=window.hexiFiles.backup(prefix+slot);
+          if(raw){
+            const game=Reign.load(raw,terrain.kind);
+            rescue={prefix,slot,raw,game};
+            return sheet('存档未能重现','<p>这一卷的政令无法重演，已核对上一份备份。</p><p><b>'+
+              slotName(raw)+'</b>　'+Reign.date(game.s.year,game.s.day)+'，库银 '+game.s.money+
+              ' 两。</p><p>恢复会另存原件，续玩会更新本组的自动档。</p>'+
+              foot(['close','暂不恢复'],['recover:'+slot,'恢复备份并继续',true]));
+          }
+        }catch{rescue=null}
+      }
+      return message('无法读入','存档不完整，或属于不同版本。当前进度已保留。');
+    }
+    key=prefix;setWorld(next);return true;
+  }
+  function recover(slot){
+    const pending=rescue;
+    rescue=null;
+    if(!pending||pending.slot!==slot)return;
+    const {prefix,raw,game}=pending;
+    if(!window.hexiFiles?.recover?.(prefix+slot,raw)){
+      return message('备份未能写入','请检查磁盘和目录权限，重新读档后再试。');
+    }
+    key=prefix;setWorld(game);notify('已从上次备份恢复，请核对日期');
   }
   function message(title,text){sheet(title,'<p>'+text+'</p>'+foot(['close','合卷',true]))}
   $('#readReign').onchange=async e=>{
@@ -436,7 +472,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
   }
   function dispatch(command){
     const [id,arg,value]=command.split(':');
-    if(s&&$('#arrival').hidden&&ReignDomains.locked(s)&&!['archive','write','save','load','export','directory','restart','close','import'].includes(id))return domains.open('border');
+    if(id!=='recover')rescue=null;
+    if(s&&$('#arrival').hidden&&ReignDomains.locked(s)&&!['archive','write','save','load','recover','export','directory','restart','close','import'].includes(id))return domains.open('border');
     if(id==='directory')window.hexiFiles?.folder();
     else if(id==='campaign')campaign(arg);
     else if(id==='intro')modal('掌一城，理六曹','<p>初次游玩选「河西小邑」。按 G 进入六曹，点「指引」从第一笔东渠工款开始。日常书案、营造和民生仍在地图下方。</p><p>宽裕多 300 两、160 石，灾前 20 日提示。常制按剧本开局，提前 12 日示警，每次应灾拨粮 4 石。艰困少 180 两、110 石，提前 5 日示警，应灾拨粮 10 石。</p><p>可在六曹设置调整字号、静景、四季和音效。六曹试局独立留档。</p>');
@@ -462,12 +499,13 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal}){
       setWorld(Reign.campaign(story,origin,terrain.kind,null,difficulty()));
     }else if(id==='restart'){
       folio.close();speed=0;endBuild();startup();
-    }else if(id==='load')restore(readSlot(arg));
+    }else if(id==='load')restore(readSlot(arg),arg);
+    else if(id==='recover')recover(arg);
     else if(id==='save'){
       if(readSlot(arg))sheet('覆盖存档','<p>将当前任职进度写入第 '+arg+' 卷，替换原记录。</p>'+foot(['archive','返回'],['write:'+arg,'确认覆盖',true]));
       else dispatch('write:'+arg);
     }else if(id==='write'){
-      if(save(arg))show('archive');else message('存档未写入','浏览器不允许保存，请导出存档。');
+      if(save(arg))show('archive');else message('存档未写入','无法在此设备保存，请先导出存档。');
     }else if(id==='import')$('#readReign').click();
     else if(id==='export'){
       const a=document.createElement('a');
