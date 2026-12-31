@@ -33,3 +33,23 @@
  .sc-panel>div{padding:0 9px}
  .sc-panel strong{font-size:20px}
 }
+
+/* 城镇户的身份、钱袋、雇契与课籍共用同一户号。 */
+.tw-pulse,.tw-accounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tw-pulse{background:linear-gradient(100deg,#e9d7ac,#eddebd80);padding:11px 0;margin-bottom:12px;border-block:1px solid #ad89564f}
+.tw-pulse>div,.tw-accounts>div{border-left:1px solid #ad89564f;padding:0 12px}
+.tw-pulse>div:first-child,.tw-accounts>div:nth-child(odd){border:0}
+.tw-pulse strong,.tw-accounts strong{display:block;color:#26544a;font:700 20px/1.55 var(--kai)}
+.tw-pulse span,.tw-accounts span{font:14px/1.6 var(--kai);color:#714c2d}
+.tw-accounts{grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 0;margin-bottom:5px;background:#d3b67323}
+.tw-grid{margin-top:10px}
+.tw-head{background:#bcc7a657;color:#214c42}
+.tw-gone{color:#765b44}
+.tw-tree{max-height:355px;overflow:auto}
+.tw-grid h3 small{font-size:.85em;font-weight:400}
+.tw-tree td,.tw-tree th{overflow-wrap:anywhere}
+.sc-book .sc-books{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1160px){
+ .tw-pulse strong,.tw-accounts strong{font-size:17px}
+ .sc-book .sc-books{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

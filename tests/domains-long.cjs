@@ -4,7 +4,7 @@ const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
 const hundred=process.argv.includes('--century'),earmark=process.argv.includes('--surplus');
 const stories=hundred?['town']:Object.keys(Reign.stories);
-const social=process.argv.includes('--society');
+const town=process.argv.includes('--town'),social=town||process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 let months=0;
 for(const scenario of stories){
@@ -12,6 +12,7 @@ for(const scenario of stories){
   const act=(t,id)=>assert(g.act(t,id),[scenario,s.year,s.day,t,JSON.stringify(id)].join(' '));
   const build=(tool,x,z)=>act('build',[g.model.plan(tool,x,z)]);
   if(social)act('society','open');
+  if(town)act('society','town:open');
   act('office','civil');
   build('house',-40,10);build('house',-36,10);
   build('farm',-46,16);build('farm',-40,16);build('farm',-46,10);
@@ -63,6 +64,15 @@ for(const scenario of stories){
       assert.equal(s.border.days,s.regions.days);
       assert.equal(s.villages.rows.length,120);
       assert.equal(s.homes,s.families.length+s.living.people.length);
+      if(town){
+        const t=s.society.town;
+        assert.equal(t.population,t.initial+t.arrivals+t.marriages+t.births+t.guardians-t.departures-t.deaths);
+        assert.equal(Object.keys(t.rows).length,s.living.people.length);
+        assert.equal(s.society.history.at(-1).urban,t.population);
+        assert(s.living.people.every(p=>p.money>=0&&t.rows[p.id].people[t.rows[p.id].head-1].name===p.name));
+        assert(s.education.schools.every(a=>a.ids.length<=a.capacity&&a.ids.every(id=>s.education.children[id].school===a.key)));
+        assert(s.employment.sites.every(a=>a.ids.length<=a.capacity&&a.ids.every(id=>s.employment.workers[id].site===a.key)));
+      }
       assert.equal(s.domains.reports.at(-1).month,m);
       assert(s.ledger.includes(tail));
       for(const line of s.ledger.slice(s.ledger.indexOf(tail)+1))balance=line.delta.map((d,k)=>balance[k]+d);
@@ -93,6 +103,11 @@ for(const scenario of stories){
     assert(k.marriages&&k.births&&k.successions&&k.deaths&&k.decisions);
     assert(s.families.every(f=>f.money>=0&&f.grain>=0));
     console.log('世情',scenario,'田籍人口',k.population,'婚、生、殁、承业、自择',k.marriages,k.births,k.deaths,k.successions,k.decisions,'争讼',d.serial,'民变',d.riots,'盗案',d.crimes);
+  }
+  if(town){
+    const t=s.society.town;
+    assert.equal(t.population,Object.values(t.rows).reduce((n,h)=>n+h.people.filter(m=>!m.died).length,0));
+    console.log('城镇',scenario,'在籍',t.population,'人，迁入、迁出、婚、生、殁、承业',t.arrivals,t.departures,t.marriages,t.births,t.deaths,t.successions,'自择',JSON.stringify(t.choices.total));
   }
   const copy=load(g.file());
   assert.deepEqual(copy.s,s);

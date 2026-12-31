@@ -169,10 +169,25 @@
     close(s,plan.id==='guard'?6:28);
     return text;
   }
+  function townAction(s,cmd){
+    if(!s.society.town){
+      if(cmd!=='open'||!s.living||!s.employment||!s.education||!root.SocietyTownKin||!root.SocietyTownChoices)return false;
+      SocietyTownKin.init(s);
+      SocietyTownChoices.init(s);
+      return '城镇立谱 · 登记 '+s.living.people.length+' 户，已有工契和学籍继续有效';
+    }
+    if(cmd==='open')return false;
+    return cmd.startsWith('match:')?SocietyTownKin.act(s,cmd):SocietyTownChoices.act(s,cmd);
+  }
   function snapshot(s){
     const d=s.society;
     const row={...stamp(s),population:d.kin.population,price:s.price,gap:d.trade.gap,
       pressure:d.pressure,trust:s.trust,order:s.order,crimes:d.crimes,riots:d.riots,resolved:d.resolved};
+    if(d.town){
+      row.urban=d.town.population;
+      row.urbanHomes=s.living.people.length;
+      row.succession=d.town.successions;
+    }
     d.history.push(row);
     if(d.history.length>24)d.history.shift();
     if(s.day===360){
@@ -195,6 +210,12 @@
       unit.month(s);
       settle(before,books[key]);
     }
+    if(d.town){
+      before=balance();
+      SocietyTownKin.month(s);
+      SocietyTownChoices.month(s);
+      settle(before,'城镇家计');
+    }
     before=balance();
     const r=assess(s);
     d.pressure=clamp(d.pressure*.4+r.score*.6);
@@ -212,8 +233,8 @@
       return label;
     }
     const split=id.indexOf(':'),key=id.slice(0,split);
-    if(split<1||!Object.hasOwn(books,key)&&key!=='resolve')return false;
-    const label=key==='resolve'?resolve(s,id):modules()[key].act(s,id.slice(split+1));
+    if(split<1||!Object.hasOwn(books,key)&&key!=='resolve'&&key!=='town')return false;
+    const label=key==='resolve'?resolve(s,id):key==='town'?townAction(s,id.slice(split+1)):modules()[key].act(s,id.slice(split+1));
     if(!label)return false;
     const d=s.domains;
     d.events.push({y:s.year,t:s.day,k:'society',label});

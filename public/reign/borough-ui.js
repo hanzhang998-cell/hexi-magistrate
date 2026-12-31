@@ -97,7 +97,8 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
     const detail=s.tenure?line(button('employment:'+p.id,'就业 · '+(work?.name||'散工'))+
       button('education:'+p.id,'教育 · '+(school?.name||child?.qualification||'未入学'))):'';
     const right=section(p.name+'　'+p.job,row('现居',address(p.address))+row('月入 / 现银',p.income.toFixed(2)+' / '+p.money.toFixed(2)+' 两')+
-      row('缘由',p.reason)+detail+links,stamp('第 '+p.id+' 户'))+
+      row('缘由',p.reason)+detail+
+      (s.society?line('<button class="bh-btn" data-reign="town:'+p.id+'">城镇家谱 ›</button>'):'')+links,stamp('第 '+p.id+' 户'))+
       section('指名迁居',dest?line('<select id="bhDest" aria-label="迁居目的地">'+dest+'</select>'+action('relocate','迁入',!can))+
       caption('候选宅院按每户月租列示。口粮与赋税后难以承担的租约不可选。'):caption('暂无其他空余宅院。'))+
       section('迁居经历',list(moves||caption('原住老坊，尚无迁居记录。'),'bh-trace'));

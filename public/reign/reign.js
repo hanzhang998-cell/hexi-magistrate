@@ -103,10 +103,11 @@
             ReignRegions.distribute(s,log);
             settle(before,'余银支用');
           }
-          if(s.society){
-            ReignSociety.endDay(s,log,(before,label)=>settle(before,label));
-          }
-          if(s.tenure&&(renovated||s.day%30===0))ReignCivic.sync(s,model,ground);
+          // 收租后可能已换宅或添设新工场。开城镇谱后，择业要按新址查路、查岗。
+          const refresh=s.tenure&&(renovated||s.day%30===0);
+          if(refresh&&s.society?.town)ReignCivic.sync(s,model,ground);
+          if(s.society)ReignSociety.endDay(s,log,settle);
+          if(refresh&&!s.society?.town)ReignCivic.sync(s,model,ground);
         }
       }
       const finished=frontier&&ReignFrontier.daily(s,log);
@@ -184,6 +185,7 @@
         if(!root.ReignDomains||!(label=ReignDomains.action(s,subject,id,model,ground,log)))return false;
       }else if(['civic','employment','education','land'].includes(subject)){
         if(!(label=ReignCivic.action(s,model,ground,subject,id,log)))return false;
+        if(s.society?.town&&(subject==='employment'||subject==='education'))SocietyTownChoices.manual(s,subject,id);
       }else if(subject==='living'){
         if(!(label=ReignBorough.act(s,model,ground,id,log)))return false;
       }else if(subject==='build'){

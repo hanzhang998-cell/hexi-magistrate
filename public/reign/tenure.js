@@ -105,9 +105,15 @@
     const street=Math.abs(x)<=4||Math.abs(z)<=4;
     return prices[kind]+(local?1:0)+(street?1:0)+(local&&s.homes>=480?1:0);
   }
-  // 田户承业沿用原户号。地界底册与历次过契仍存原签名，查契和新领款才读在任户主。
+  // 原签名保留在过契记录中。迁出后由县衙按迁出时的姓名代管。
+  function townOwner(s,id){
+    const t=s.society?.town;
+    return t&&(t.rows[id]||t.archive[id]);
+  }
   function holder(s,id,registered){
-    return id&&s.society?.kin?.rows[id-1]?s.families[id-1].name:registered;
+    if(id&&s.society?.kin?.rows[id-1])return s.families[id-1].name;
+    const h=townOwner(s,id);
+    return h?(h.people?h.people[h.head-1].name:h.name):registered;
   }
   function cell(s,x,z){
     const b=bindings.get(s);
@@ -124,20 +130,20 @@
   function history(s,x,z){
     const deeds=s.tenure?.history.filter(r=>r.x===x&&r.z===z)||[];
     const k=s.society?.kin;
-    if(!k?.successions)return deeds;
+    if(!k?.successions&&!s.society?.town?.successions)return deeds;
     // 只在该户持有本格的日期段内插入交割。月末承业晚于同日落笔，不把旧业追到征地以后。
     const list=[],initial=deeds[0]||cell(s,x,z);
     // 大灾之年的首日是二年正月初一，政令仍从第 1 日编号。
     const offset=s.turn-((s.year-1)*360+s.day);
     let id=initial?.id,kind=initial?.before||initial?.kind,since=0;
     function append(until){
-      const h=k.rows[id-1];
+      const h=k.rows[id-1]||townOwner(s,id);
       if(!h)return;
       for(const item of h.inheritance){
         const turn=item.n*30+offset;
         if(turn<since||turn>=until)continue;
         list.push({year:Math.ceil(item.n/12),day:((item.n-1)%12+1)*30,turn,x,z,
-          action:'承业',method:'inherit',from:h.people[item.from-1].name,to:h.people[item.to-1].name,
+          action:'承业',method:'inherit',from:item.fromName??h.people[item.from-1].name,to:item.toName??h.people[item.to-1].name,
           before:kind,after:kind,id,toId:id,amount:0,company:0});
       }
     }
@@ -153,7 +159,7 @@
       before:c.kind,after:next.kind,id:c.id,toId:next.id,amount,company:0,...extra});
   }
   function received(s,id,owner){
-    const byName=!id||owner!==undefined&&s.society?.kin?.rows[id-1];
+    const byName=!id||owner!==undefined&&(s.society?.kin?.rows[id-1]||townOwner(s,id));
     return s.tenure?.receipts.reduce((n,r)=>n+(r.id===id&&(!byName||r.owner===owner)?r.amount:0),0)||0;
   }
   function pay(s,owner,id,amount,action,company=false){

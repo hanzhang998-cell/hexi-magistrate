@@ -59,14 +59,15 @@ function educationDesk(api){
   }
   function card(s,p,place){
     const c=E.child(s,p),here=schoolOf(s.education,c.school);
-    const links=btn('person:'+p.id,'查户籍')+btn('employment:'+p.id,'看就业');
+    const links=btn('person:'+p.id,'查户籍')+btn('employment:'+p.id,'看就业')+
+      (s.society?'<button class="bh-btn" data-reign="town:'+p.id+'">城镇家谱</button>':'');
     const heading='<div class="edu-identity"><b>'+p.name+'户 · '+p.job+'</b><span>家存 '+p.money.toFixed(2)+' 两</span>'+links+'</div>';
     if(c.qualification){
-      const pay=E.bonus(s,p)?'每月已增收':'下月起增收';
+      const pay=(s.year-1)*12+Math.ceil(s.day/30)>c.completed?'每月已增收':'下月起增收';
       const from=c.graduated;
       return heading+'<div class="edu-result"><strong>'+c.qualification+'</strong><span>'+
         Reign.date(from.year,from.day)+'　'+from.name+'<br>'+c.score+
-        ' 分　'+pay+' '+silver(c.raise)+'</span></div>'+history(c);
+        ' 分　'+(s.society?.town?'本人学成加薪 '+silver(c.raise)+'，本月全户取最高 '+silver(E.bonus(s,p)):pay+' '+silver(c.raise))+'</span></div>'+history(c);
     }
     const q=E.quote(s,p,place.key);
     const steps=place.kind==='basic'?'本坊':q.distance<0?'未通':q.distance+' 步';
@@ -107,7 +108,7 @@ function educationDesk(api){
     const title=p?E.child(s,p).name+' · '+E.age(s,p)+' 岁 <em class="bh-stamp">第 '+p.id+' 户</em>':'学堂名录';
     const guide='<details class="edu-history"><summary>读书、拜师与出路</summary>'+
       note('每户登记一名子弟。营造乡学、州学、工坊和行会馆，拨足运维款后可增学额。通学超过 48 步、家计不足或停运时暂缓课业，当月不收费。拆除后保留已修课数。')+
-      note('读书与手艺各修 12 课，同类可转学。学徒出师成为工匠，月增收 0.34 两。读书结业按资质、学堂和通学路考试，满 15 岁且 85 分可入仕，月增收 0.48 两，其余月增收 0.22 两。每户只能学成一次。')+'</details>';
+      note('读书与手艺各修 12 课，同类可转学。学徒出师成为工匠，月增收 0.34 两。读书结业按资质、学堂和通学路考试，满 15 岁且 85 分可入仕，月增收 0.48 两，其余月增收 0.22 两。'+(s.society?.town?'每名子弟只能学成一次。全户取在世者中最高一份加薪，学成次月起生效。':'每户只能学成一次。'))+'</details>';
     return '<div class="bh-grid edu-desk"><div>'+list(s,rows)+policy(e)+'</div><div>'+
       section('择校与学额',picker(s,place))+section(title,(p?card(s,p,place):note('请从名册选择一户。'))+
       (error?note(error,true):'')+guide)+'</div></div>';

@@ -13,12 +13,21 @@
   const total=12;
   const monthKey=s=>(s.year-1)*12+Math.ceil(s.day/30);
   const child=(s,p)=>s.education?.children[p?.id??p];
-  const age=(s,p)=>s.year-child(s,p)?.birth;
+  function age(s,p){
+    const c=child(s,p),h=s.society?.town?.rows[c?.id];
+    // 新谱记出生月，元月出生的旧课籍仍按原年份计龄。
+    return h?Math.floor((monthKey(s)-h.people[h.pupil-1].born)/12):s.year-c?.birth;
+  }
   const school=(s,key)=>s.education.schools.find(v=>v.key===key);
   const noop=()=>{};
   function bonus(s,p){
-    const c=child(s,p);
-    return c?.qualification&&monthKey(s)>c.completed?c.raise:0;
+    const c=child(s,p),h=s.society?.town?.rows[c?.id];
+    if(!h)return c?.qualification&&monthKey(s)>c.completed?c.raise:0;
+    // 工契按户计，每月只采用一名在籍学成人的最高增收。新一代报名不清除旧人的资格。
+    const now=monthKey(s);
+    let raise=0;
+    for(const m of h.people)if(!m.died&&m.qualification&&now>m.completed)raise=Math.max(raise,m.raise);
+    return raise;
   }
   function deduction(s,p){
     const c=child(s,p);
@@ -70,6 +79,29 @@
       }
     }
     e.schools=schools;
+    if(s.society?.town){
+      root.SocietyTownKin.sync(s);
+      if(s.society.town.choices)root.SocietyTownChoices?.sync(s);
+    }
+  }
+
+  // 每户仅有一个当前课籍。旧生仍在修课时不能被顶替，死亡或转代后旧课业留人、不留名额。
+  function successor(s,p,next){
+    const h=s.society?.town?.rows[p.id],e=s.education,c=child(s,p);
+    if(!h||!c||!next||h.people[next.id-1]!==next||next.died||next.id===h.pupil)return false;
+    const former=h.people[h.pupil-1];
+    if(c.school&&!former.died)return false;
+    if(c.school){
+      const place=school(s,c.school);
+      if(place)place.ids=place.ids.filter(id=>id!==p.id);
+    }
+    former.study={progress:c.progress,marks:c.marks,graduated:c.graduated||null,history:c.history};
+    const fresh=register(s,p);
+    fresh.name=next.name;fresh.birth=Math.ceil(next.born/12);
+    fresh.talent=(fresh.talent+next.id*7)%28;
+    h.pupil=next.id;e.children[p.id]=fresh;
+    note(s,fresh,'沿用户号，按'+next.name+'另立课籍。');
+    return true;
   }
 
   function quote(s,p,key){
@@ -145,6 +177,8 @@
     c.raise=craft?34:appointed?48:22;
     c.completed=monthKey(s);
     c.graduated={key:place.key,name:place.name,year:s.year,day:s.day};
+    const h=s.society?.town?.rows[c.id];
+    if(h)root.SocietyTownKin.learn(h,c);
     s.education.graduates++;
     release(c,place);
     const result=place.name+(craft?'出师':'结业考试')+' '+c.score+' 分，'+c.qualification+
@@ -205,5 +239,5 @@
       ' 人，学成 '+last.completed+' 人。库拨 '+last.spent+' 两，助学实付 '+last.aid+' 分。');
     return true;
   }
-  root.ReignEducation={courses,policies,total,init,sync,month,act,child,age,quote,bonus,deduction};
+  root.ReignEducation={courses,policies,total,init,sync,month,act,child,age,quote,bonus,deduction,successor};
 })(globalThis);

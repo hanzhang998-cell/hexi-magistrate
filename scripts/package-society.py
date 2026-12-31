@@ -9,9 +9,11 @@ src = root / 'docs' / 'simulation'
 out = root / 'dist'
 html = out / '河西守令.html'
 subprocess.run(['node', 'scripts/package-county.mjs', '--reign'], cwd=root, check=True)
-samples = sorted((src / '世情存档').glob('*.json'))
-if len(samples) != 4:
-    raise SystemExit('请先运行 npm run samples:society')
+old = sorted((src / '世情存档').glob('*.json'))
+town = sorted((src / '城镇存档').glob('*.json'))
+if len(old) != 4 or len(town) != 2:
+    raise SystemExit('请先运行 npm run samples:society 和 npm run samples:town')
+samples = old + town
 files = {html.name: html, '试玩指南.md': src / '试玩指南.md'}
 files.update({f.relative_to(src).as_posix(): f for f in samples})
 archive = src / 'hexi-simulation.zip'

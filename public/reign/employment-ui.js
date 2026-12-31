@@ -55,7 +55,8 @@ function employmentDesk(api){
     const tools=line(select('trade','转学职业',trades)+btn('train',learned?'本月已转业':'转业 · 家中付 0.30 两','',learned||p.money<.30)+
       (h?btn('quit:'+p.id,'解除雇契'):btn('find:'+p.id,'择优找工','bh-primary',!options.length)));
     return section(p.name+' · '+p.job+stamp('预计月入 '+money(d.total)),details+
-      line(place+home+btn('person','查住户')+btn('education','去读书')))+
+      line(place+home+btn('person','查住户')+btn('education','去读书')+
+        (s.society?'<button class="bh-btn" data-reign="town:'+p.id+'">城镇家谱</button>':'')))+
       section('雇契与转业',note(w.reason+'。本行多得 0.12 两，通勤每两步扣 0.01 两。上学开支另扣。')+
         placement+tools+note('本户现银 '+p.money.toFixed(2)+' 两。转业每月一次，解约后当月不再自动应募。'));
   }

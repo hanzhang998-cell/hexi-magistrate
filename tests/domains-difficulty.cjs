@@ -2,7 +2,7 @@
 // 对比同一地形、出身与办事顺序的三个难度。只用游戏政令，不补钱粮或改日期。
 const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
-const social=process.argv.includes('--society');
+const town=process.argv.includes('--town'),social=town||process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 const modes=['gentle','normal','hard'];
 const summary=modes.map(()=>({scores:[],grain:Infinity,money:Infinity,passed:0}));
@@ -13,6 +13,7 @@ for(const scenario of Object.keys(Reign.stories)){
       const result=summary[i];
       const g=start(scenario,origin,sites[scenario],mode),s=g.s;
       if(social)assert(g.act('society','open'));
+      if(town)assert(g.act('society','town:open'));
       const allow=ReignDomains.difficulty[mode];
       const baseline=[s.money-allow.money,s.grain-allow.grain,s.privateMoney,s.trust,s.order,s.defense,s.homes];
       if(last)assert.deepEqual(baseline,last);
@@ -37,6 +38,12 @@ for(const scenario of Object.keys(Reign.stories)){
         assert.equal(s.society.years.length,1);
         assert(s.society.kin.decisions>0);
         assert(s.society.trade.gap>=0&&s.society.trade.gap<=100);
+      }
+      if(town){
+        const d=s.society.town;
+        assert.equal(d.population,d.initial+d.arrivals+d.marriages+d.births+d.guardians-d.departures-d.deaths);
+        assert.equal(Object.keys(d.rows).length,s.living.people.length);
+        assert.equal(s.society.years[0].urban,d.population);
       }
       assert.equal(s.domains.reports.length,12);
       assert.equal(s.domains.mode,mode);

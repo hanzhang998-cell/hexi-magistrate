@@ -6,18 +6,21 @@ function societyView(v){
 function societyPage(s,v,ui){
   const d=s.society,{esc,pick,act}=ui,R=ReignSociety;
   if(!d)return '<section class="dm-today"><div><h3>世情簿 · 续录旧任</h3><p>依今日田户和官署立册。每月三十日结算家计、乡约与仕途，之前的月份维持旧账。开启后须用世情版或兼容版本读档。</p></div><div class="dm-row"><button data-d-link="export">先导出旧档</button>'+act('open','开世情簿')+'</div></section>';
-  const sections={pulse:'民情总览',...R.books,history:'县史'};
+  const books={kin:'田户家族',town:'城镇家谱',trade:R.books.trade,court:R.books.court};
+  const sections={pulse:'民情总览',...books,history:'县史'};
   const tab=v.section||'pulse',sub=societyView(v);
   const nav='<div class="sc-nav">'+Object.entries(sections).map(([id,name])=>pick('section',id,name+(id==='pulse'&&d.crisis?' · 急':''),id===tab)).join('')+
     '<span class="dm-fill"></span><small>开册 '+d.months+' 个月　·　每月三十日合账</small></div>';
-  const mod={kin:SocietyKin,trade:SocietyTrade,court:SocietyCourt}[tab];
+  const modules={kin:SocietyKin,town:{render:townPage,summary:()=>d.town?
+    s.living.people.length+' 户 · '+d.town.population+' 人 · 承业 '+d.town.successions+' 户次':'沿用原住户与学籍，今日开册'},trade:SocietyTrade,court:SocietyCourt};
+  const mod=modules[tab];
   const child={...ui,jump:(to,label)=>ui.jump(to,label,tab==='kin'&&to==='villages'?sub.house:0),act:(id,...args)=>act(tab+':'+id,...args)};
   function history(){
-    const names={county:'县事',...R.books};
+    const names={county:'县事',...books};
     const rows=d.events.slice().reverse().filter(e=>!sub.kind||sub.kind==='all'||e.kind===sub.kind);
     return '<section class="dm-card"><h3>历年封册</h3>'+
-      (d.years.length?'<table><thead><tr><th>年末</th><th>田籍人口</th><th>粮价</th><th>贫富差距</th><th>民心</th><th>治安</th><th>压力</th><th>盗案 / 民变 / 办结</th></tr></thead><tbody>'+
-      d.years.slice().reverse().map(y=>'<tr>'+[y.year+' 年',y.population+' 人',y.price+' 两',y.gap,y.trust,y.order,y.pressure,y.crimes+' / '+y.riots+' / '+y.resolved].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+      (d.years.length?'<table><thead><tr><th>年末</th><th>田籍人口</th><th>城镇人口</th><th>粮价</th><th>贫富差距</th><th>民心</th><th>治安</th><th>压力</th><th>盗案 / 民变 / 办结</th></tr></thead><tbody>'+
+      d.years.slice().reverse().map(y=>'<tr>'+[y.year+' 年',y.population+' 人',y.urban==null?'未立谱':y.urban+' 人',y.price+' 两',y.gap,y.trust,y.order,y.pressure,y.crimes+' / '+y.riots+' / '+y.resolved].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
       '<p class="dm-note">案数、民变与办结呈诉均自开册累计。年末封存后不随新任命改动。</p>':'<p>本年十二月三十日封册，保存田籍人口、粮价、差距和民情。往日纪事见下方。</p>')+'</section>'+
       '<div class="dm-row"><b>近 144 条纪事</b>'+Object.entries({all:'全部',...names}).map(([k,n])=>pick('kind',k,n,(sub.kind||'all')===k)).join('')+'</div>'+
       (rows.map(e=>'<div class="sc-event"><time>'+Reign.date(e.year,e.day)+'</time><b>'+names[e.kind]+'</b><span>'+esc(e.text)+'</span></div>').join('')||'<p>本栏尚无记载。</p>');
@@ -59,8 +62,9 @@ function societyPage(s,v,ui){
   function pulse(){
     const r=R.assess(s),k=d.kin,t=d.trade;
     return '<div class="sc-panel">'+
-      gauge('田籍人口',k.population+' 人',k.rows.length+' 户 · 与全县户数分记')+
-      gauge('本地粮价',s.price.toFixed(2)+' 两','每石 · 贫困 '+t.poor+' 户')+
+      (d.town?gauge('全县在籍',k.population+d.town.population+' 人',s.homes+' 户 · 城镇 '+d.town.population+' 人')+
+      gauge('田籍人口',k.population+' 人',k.rows.length+' 户'):gauge('田籍人口',k.population+' 人',k.rows.length+' 户 · 城镇尚未开册'))+
+      gauge('本地粮价',s.price.toFixed(2)+' 两','每石 · 贫困田户 '+t.poor+' 户')+
       gauge('贫富差距',t.gap+' / 100','田户净产基尼系数 × 100')+
       gauge('吏治风险',SocietyCourt.risk(s)+' / 100','任用、审案与私荐')+
       gauge('民情压力',d.pressure+' / 100',d.crisis?R.stage(s):'月末 36 起可呈诉',d.pressure>=36)+'</div>'+
@@ -71,7 +75,7 @@ function societyPage(s,v,ui){
       r.places.map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+p.ids.length+'</td><td>'+p.hungry+'</td><td>'+p.away+'</td></tr>').join('')+
       '</tbody></table><div class="dm-row">'+ui.jump('watershed','水土赈济')+ui.jump('villages','查看家计')+'</div></section>'+
       '<section class="dm-card"><h3>县库盗案 · '+d.crimes+' 宗</h3>'+crime()+trend()+'<p>累计 '+d.serial+' 次呈诉，亲办 '+d.resolved+' 次，民变 '+d.riots+' 次。</p></section></div>'+
-      '<div class="sc-books">'+Object.entries(R.books).map(([id,name])=>'<button data-d-key="section" data-d-value="'+id+'"><b>'+name+' ›</b><span>'+esc(({kin:SocietyKin,trade:SocietyTrade,court:SocietyCourt})[id].summary(s))+'</span></button>').join('')+'</div>';
+      '<div class="sc-books">'+Object.entries(books).map(([id,name])=>'<button data-d-key="section" data-d-value="'+id+'"><b>'+name+' ›</b><span>'+esc(modules[id].summary(s))+'</span></button>').join('')+'</div>';
   }
   return '<div class="sc-book">'+nav+(mod?mod.render(s,sub,child):tab==='history'?history():pulse())+'</div>';
 }

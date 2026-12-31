@@ -113,6 +113,14 @@ async function crash(){
     await btn('social');await btn('social:resume');await p.keyboard.press('j');
     await p.waitForSelector('.sc-book');assert.equal(await p.locator('.sc-petition').count(),0);
     await p.reload();await ready();
+    await btn('social');await btn('social:town0');
+    await p.click('[data-d-act="town:match:121"]');
+    const urban=fs.readFileSync(trial,'utf8');
+    assert.deepEqual(JSON.parse(urban).journal.at(-1),[0,'society','town:match:121']);
+    await p.reload();await ready();await btn('social');await btn('social:resume');await p.keyboard.press('j');
+    await p.click('[data-d-key="section"][data-d-value="town"]');
+    assert.match(await p.locator('.tw-grid').innerText(),/成婚/);
+    await p.reload();await ready();
     await btn('start');assert.equal(await money(),'1280');
     await p.keyboard.press('g');await tab('industry');
     await p.click('[data-d-act="order:wheat"]');assert.equal(await money(),'1279');
@@ -123,9 +131,10 @@ async function crash(){
       throw Error('首日政令未写入桌面用户档');
     }
     assert.equal(data().journal.at(-1)[2],'order:wheat');
-    assert.equal(fs.readFileSync(trial,'utf8'),saved);
+    assert.equal(fs.readFileSync(trial,'utf8'),urban);
     assert.deepEqual(data().journal[3],[0,'society','open']);
-    console.log('柳湾分粮、试局落盘与正式档隔离通过。');
+    assert.deepEqual(data().journal[4],[0,'society','town:open']);
+    console.log('柳湾分粮、城镇婚书跨重启、试局落盘与正式档隔离通过。');
     const original=raw();
     await stop();cleanup(path.dirname(first));
     assert.equal(raw(),original,'清理旧目录后存档发生变化');

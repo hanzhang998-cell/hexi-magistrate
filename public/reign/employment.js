@@ -227,6 +227,8 @@
       for(const p of people){
         const w=e.workers[p.id];
         if(w.site||w.rest>=period(s))continue;
+        // 亲办解约后若仍由玩家安排，不让下个月的例行招工立即把人招回。
+        if(w.reason==='解除雇契'&&s.society?.town?.rows[p.id]?.choice?.hold)continue;
         const d=commute(s,p,h);
         if(d<0)continue;
         const fit=h.jobs.includes(p.job)?1:0;

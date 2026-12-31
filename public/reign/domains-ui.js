@@ -158,5 +158,10 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     if(game()?.s.society?.crisis&&views.society)views.society.section='pulse';
     open('society');
   }
-  return {open,society,reset:()=>{tab='overview';views={};receipt=''}};
+  function town(id){
+    if(current!==game().s){current=game().s;views={}}
+    views.society={section:'town',town:{house:id}};
+    open('society');
+  }
+  return {open,society,town,reset:()=>{tab='overview';views={};receipt=''}};
 }

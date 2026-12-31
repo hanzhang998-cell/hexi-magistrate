@@ -9,7 +9,7 @@ const put=(suffix,value)=>fs.writeFileSync(target+suffix,value);
 try{
   const a=storage(dir);
   const source=[];
-  for(const project of ['city/示例存档','frontier/城防存档','households/街坊存档','civic/民生存档','domains/六曹存档','simulation/世情存档']){
+  for(const project of ['city/示例存档','frontier/城防存档','households/街坊存档','civic/民生存档','domains/六曹存档','simulation/世情存档','simulation/城镇存档']){
     const d=path.resolve(__dirname,'../docs',project);
     for(const file of fs.readdirSync(d).filter(k=>k.endsWith('.json')).sort()){
       const sample=fs.readFileSync(path.join(d,file),'utf8');
