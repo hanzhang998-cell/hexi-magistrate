@@ -174,7 +174,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
   function recall(index){
     const years=[0,...s.career.years.map(row=>row.year)];
     if(index<0||index>=years.length)return;
-    speed=0;endBuild();folio.close();
+    speed=0;endBuild();hideCtx();folio.close();
     yearIndex=index;
     memory=ReignHistory.at(game,years[index],terrain.kind);
     display(memory);
@@ -199,7 +199,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
     effects.canal=s.domains?'从河流或旧渠连续引到田埂，每块田最多多灌两户。按 G 到水土灾荒勘验。':'缓解缺水田的减产，至多计 24 段。东渠水案另办。';
     $('#arrival').hidden=true;
     document.body.classList.remove('choosing');
-    endBuild();folio.close();paint();save();
+    endBuild();hideCtx();folio.close();paint();save();
     if(s.review||s.ending)show('career');
     else if(ReignDomains.locked(s))domains.open('border');
     else if(s.frontier)fly([sights.city[0],0,1,s.frontier.stage?(s.frontier.ring==='inner'?36:55):29,.29,.83]);
@@ -247,7 +247,7 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
     try{restore(await file.text())}catch{message('无法读入','无法读取此文件。')}
   };
   function sheet(title,html,wide=false){
-    speed=0;
+    speed=0;hideCtx();
     if(s)paint();
     modal(title,html,wide);
     folio.classList.add('dossier');
@@ -411,11 +411,265 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
   }
   function beginBuild(tool=''){
     if(s.review||s.ending)return show('career');
-    speed=0;folio.close();
+    speed=0;hideCtx();folio.close();
     building=true;
     document.body.classList.add('constructing');
     ui.select(tool);
     paint();
+  }
+  const infoEl=$('#info');
+  infoEl?.querySelector('.cross')?.addEventListener('click',()=>hideCtx());
+  const villageNames=[['willow','柳湾村'],['bridge','桥头村'],['spring','榆泉村'],['camp','新屯庄']];
+  const ctxPlaceKinds=new Set([
+    'yamen','court','barracks','camp','tent','shop','stall','inn','store','mill',
+    'temple','hut','house','well','school','academy','clinic','workshop','watch',
+    'granary','post','guild','bazaar','depot','inspect','customs','fort','wall',
+    'gate','ruin','rock','tree','canal','river'
+  ]);
+  const legacyPlaceDesks={mill:'water',canal:'water',river:'water',store:'economy',stall:'economy',yamen:'desk',barracks:'office'};
+  const legacyPlaceLabels={water:'东渠水利',economy:'市易总账',desk:'批阅书案',office:'官署军务'};
+  let ctxHost=null,ctxTarget=null,ctxRendered=null;
+  function ensureCtxStyle(){
+    if($('#reignCtxStyle'))return;
+    const st=document.createElement('style');
+    st.id='reignCtxStyle';
+    st.textContent=
+      '#info.ctx-mode{width:min(308px,calc(100vw - 24px));max-height:max(180px,calc(100dvh - 320px));overflow-y:auto;overscroll-behavior:contain;padding:15px 16px 14px;z-index:4}'+
+      '#info.ctx-mode>small,#info.ctx-mode>h2,#info.ctx-mode>p,#info.ctx-mode>#inspectAction,#info:not(.ctx-mode)>.ml-ctx-host{display:none}'+
+      '#info.ctx-mode>.cross{top:9px;right:9px;z-index:2;background:#f7ebd0d8;border-radius:2px}'+
+      '#info.ctx-mode .ml-ctx-head{padding-right:28px}'+
+      '@media(max-width:660px){#info.ctx-mode{width:min(264px,calc(100vw - 18px));max-height:max(160px,calc(100dvh - 410px))}}';
+    document.head.appendChild(st);
+  }
+  function ensureCtxHost(){
+    if(!infoEl)return null;
+    if(!ctxHost){
+      ensureCtxStyle();
+      ctxHost=document.createElement('div');
+      ctxHost.className='ml-ctx-host';
+      infoEl.appendChild(ctxHost);
+    }
+    return ctxHost;
+  }
+  function hideCtx(){
+    ctxTarget=null;ctxRendered=null;
+    if(!infoEl)return;
+    infoEl.classList.remove('ctx-mode');
+    if(ctxHost)ctxHost.innerHTML='';
+  }
+  function parseNumericId(raw){
+    if(Number.isSafeInteger(raw))return raw;
+    if(typeof raw==='string'){
+      const m=/:(\d+)$/.exec(raw);
+      if(m)return Number(m[1]);
+      if(/^\d+$/.test(raw))return Number(raw);
+    }
+    return undefined;
+  }
+  function parseCmd(raw){
+    if(typeof raw!=='string')return raw;
+    const t=raw.trim();
+    if(t.startsWith('{')||t.startsWith('[')){
+      try{return JSON.parse(t)}catch{return raw}
+    }
+    return raw;
+  }
+  function normalizeEntityTarget(entity){
+    if(!entity||typeof entity!=='object')return null;
+    if(entity.kind==='caravan'){
+      const c=entity.caravan||entity;
+      return {kind:'caravan',caravan:{
+        ...c,
+        id:parseNumericId(c.id)??c.id,
+        public:!!(c.public??c.isPublic),
+        route:c.routeName||(typeof c.route==='string'?c.route:''),
+        grain:c.grain??c.qty??0
+      }};
+    }
+    if(entity.kind==='walker'||entity.kind==='person'){
+      const p=entity.person||entity;
+      const pid=Number.isSafeInteger(p.personId)?p.personId:parseNumericId(p.id);
+      return {kind:'person',person:{...p,id:pid}};
+    }
+    return null;
+  }
+  function detectVillage(place){
+    if(!place)return null;
+    if(place.kind==='village'){
+      const id=place.villageId||villageNames.find(([,n])=>place.label?.includes(n))?.[0]||'willow';
+      const name=place.label||villageNames.find(([k])=>k===id)?.[1]||'聚落';
+      return {kind:'village',villageId:id,name,x:place.x,z:place.z};
+    }
+    if(!['road','house','hut'].includes(place.kind)||!place.label)return null;
+    const hit=villageNames.find(([,n])=>place.label.includes(n));
+    return hit?{kind:'village',villageId:hit[0],name:hit[1],x:place.x,z:place.z}:null;
+  }
+  function renderCtx(){
+    const ml=globalThis.countyMapLayers;
+    if(!ml?.buildContext||!ml?.renderContextHtml||!ctxTarget||!s||!game)return false;
+    const host=ensureCtxHost();
+    if(!host)return false;
+    const ctx=ml.buildContext(ctxTarget,s,game.model,game.ground||terrain.kind);
+    if(!ctx||ctx.kind==='empty')return false;
+    if(ctxTarget.kind==='building'&&!ctxTarget.item&&ctxTarget.place){
+      const deskId=legacyPlaceDesks[ctxTarget.place.kind];
+      if(deskId&&!ctx.actions.some(a=>a.nav===deskId)){
+        ctx.actions.unshift({id:deskId,label:legacyPlaceLabels[deskId],primary:true,disabled:false,reason:'',module:deskId,cmd:'',nav:deskId});
+      }
+    }
+    ctxRendered=ctx;
+    host.innerHTML=ml.renderContextHtml(ctx);
+    infoEl.classList.add('ctx-mode');
+    infoEl.hidden=false;
+    return true;
+  }
+  function showCtx(target){
+    ctxTarget=target;
+    if(!renderCtx()){hideCtx();return false}
+    return true;
+  }
+  function planErase(target){
+    const it=target?.item;
+    const x=it?.x??target?.place?.x,z=it?.z??target?.place?.z;
+    if(it&&Number.isFinite(x)&&Number.isFinite(z)){
+      const erasure=game.model.plan('erase',x,z);
+      if(erasure?.ok){plan([erasure]);return true}
+    }
+    beginBuild('erase');
+    return true;
+  }
+  function openCtxNav(nav,pid){
+    if(!nav)return false;
+    if(nav==='housing'){ctxTarget?.item?housing.open(ctxTarget.item):housing.open();return true}
+    if(nav==='employment'){civic.open('employment',pid);return true}
+    if(nav==='education'){civic.open('education',pid);return true}
+    if(nav==='frontier'){frontier.open();return true}
+    if(nav.startsWith('tenure:')){
+      const [tx,tz]=nav.slice(7).split(',').map(Number);
+      if(Number.isFinite(tx)&&Number.isFinite(tz)){civic.open('land',{x:tx,z:tz});return true}
+      civic.open('land');return true;
+    }
+    if(nav.startsWith('domains:')){domains.open(nav.slice(8));return true}
+    if(nav==='domains'){domains.open();return true}
+    if(nav.startsWith('build:')){
+      const tool=nav.slice(6);
+      if(tool==='erase')return planErase(ctxTarget);
+      if(tool&&Object.hasOwn(CountyBuild.tools,tool)){beginBuild(tool);return true}
+    }
+    if(nav==='field'&&ctxTarget?.fieldId){show('field',ctxTarget.fieldId);return true}
+    if(['fields','economy','water','office','desk','career','log'].includes(nav)){show(nav);return true}
+    return false;
+  }
+  function runCtxAct(mod,cmd){
+    if(!game||!s)return false;
+    const silentInChange=mod==='domains'||Object.hasOwn(ReignDomains.names,mod)||['living','civic','land','employment','education'].includes(mod);
+    const prevLog=s.log.at(-1);
+    const ok=change(mod,cmd);
+    if(ok){
+      ReignSeason?.tone?.('seal');
+      if(silentInChange&&s.log.at(-1)!==prevLog)notify(s.log.at(-1).text);
+      if(!folio.open&&!s.review&&!s.ending&&ctxTarget)renderCtx();
+      return true;
+    }
+    return false;
+  }
+  function handleCtxAction(btn){
+    if(!s||!game)return;
+    const id=btn.dataset.ctxId||'';
+    const rawMod=btn.dataset.ctxModule||'';
+    const rawCmd=btn.dataset.ctxCmd||'';
+    const nav=btn.dataset.ctxNav||'';
+    const cmd=parseCmd(rawCmd);
+    const pid=ctxTarget?.kind==='person'?ctxTarget.person?.id:undefined;
+    if(rawMod==='map-layers'&&typeof cmd==='string'&&cmd.startsWith('layer:')){
+      const layerId=cmd.slice(6);
+      const lb=/^[a-z]+$/.test(layerId)?document.querySelector('.ml-root [data-layer="'+layerId+'"]'):null;
+      if(lb){
+        if(document.querySelector('.ml-drawer')?.hidden)document.querySelector('.ml-toggle')?.click();
+        lb.click();
+      }else notify('舆图图层暂未启用');
+      return;
+    }
+    if(rawMod==='camera'&&typeof cmd==='string'&&cmd.startsWith('focus:')){
+      const [fx,fz]=cmd.slice(6).split(',').map(Number);
+      if(Number.isFinite(fx)&&Number.isFinite(fz))fly([ctxRendered?.title||'实地察看',fx,fz,15,.28,.9]);
+      return;
+    }
+    if(id==='clear'){
+      if(ctxTarget?.item){planErase(ctxTarget);return}
+      if(ctxTarget?.place?.id&&(s.plan||s.frontier)){
+        if(runCtxAct(s.plan?'plan':'frontier','clear:'+ctxTarget.place.id)){
+          hideCtx();if(infoEl)infoEl.hidden=true;
+        }
+        return;
+      }
+      if(ctxTarget?.place&&(s.plan||s.frontier)&&frontier.inspect(ctxTarget.place))return;
+      notify('此处为原有地物，不可清障');
+      return;
+    }
+    if(id==='erase'||cmd==='build:erase'){planErase(ctxTarget);return}
+    if(typeof cmd==='string'&&cmd.startsWith('build:')){
+      const tool=cmd.slice(6);
+      if(tool&&Object.hasOwn(CountyBuild.tools,tool)){beginBuild(tool);return}
+    }
+    if(id==='relocate'||rawMod==='housing'){
+      if(pid&&s.living?.people?.some(p=>p.id===pid)){housing.person(pid);return}
+      housing.open(ctxTarget?.item||undefined);return;
+    }
+    if(id==='job'||(rawMod==='employment'&&(!cmd||(typeof cmd==='string'&&cmd.startsWith('assign:'))))){
+      civic.open('employment',pid);return;
+    }
+    if(id==='school'||(rawMod==='education'&&(!cmd||(typeof cmd==='string'&&cmd.startsWith('enroll:'))))){
+      civic.open('education',pid);return;
+    }
+    if(rawMod==='domains'&&typeof cmd==='string'&&Object.hasOwn(ReignDomains.names,cmd)){
+      domains.open(cmd);return;
+    }
+    if(rawMod==='villages'&&typeof cmd==='string'&&cmd.startsWith('aid:')){
+      const area=cmd.slice(4);
+      if(['willow','bridge','other'].includes(area)){
+        if(!s.domains||!s.watershed){domains.open('villages');return}
+        runCtxAct('watershed',cmd);return;
+      }
+      domains.open('villages');return;
+    }
+    if(rawMod==='education'&&cmd==='auto'){
+      const x=ctxTarget?.item?.x??ctxTarget?.place?.x,z=ctxTarget?.item?.z??ctxTarget?.place?.z;
+      const sc=s.education?.schools?.find(v=>v.x===x&&v.z===z);
+      if(s.tenure&&sc){runCtxAct('education','delegate:'+sc.key);return}
+      civic.open('education');return;
+    }
+    if(rawMod==='borough'&&typeof cmd==='string'){
+      const m=/^upgrade:(-?\d+),(-?\d+)$/.exec(cmd);
+      if(m){
+        if(!s.living){housing.open(ctxTarget?.item||undefined);return}
+        runCtxAct('living','upgrade:'+m[1]+':'+m[2]);return;
+      }
+    }
+    if(rawMod==='frontier'&&typeof cmd==='string'&&cmd.startsWith('wall:')){
+      if(s.frontier||s.plan)frontier.open();else show('office');
+      return;
+    }
+    if(rawMod&&cmd!==''&&cmd!=null){
+      const arg=typeof cmd==='string'&&cmd.startsWith(rawMod+':')?cmd.slice(rawMod.length+1):cmd;
+      if(rawMod==='watershed'||rawMod==='villages'){
+        if(!s.domains){domains.open(rawMod);return}
+        runCtxAct(rawMod,arg);return;
+      }
+      if(rawMod==='education'||rawMod==='employment'){
+        if(!s.tenure){civic.open(rawMod,pid);return}
+        runCtxAct(rawMod,arg);return;
+      }
+      if(rawMod==='living'||rawMod==='civic'||rawMod==='land'){
+        if(!s.living&&rawMod==='living'){housing.open();return}
+        if(!s.tenure&&(rawMod==='civic'||rawMod==='land')){civic.open();return}
+        runCtxAct(rawMod,arg);return;
+      }
+      if(rawMod==='economy'||rawMod==='water'||rawMod==='office'||rawMod==='career'){
+        runCtxAct(rawMod,arg==='release'?'relief':arg);return;
+      }
+    }
+    openCtxNav(nav,pid);
   }
   function plan(plans){
     if(s.review||s.ending)return show('career');
@@ -443,14 +697,39 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
       (plans.length>q.items.length?'跳过 '+(plans.length-q.items.length)+' 处。':'')+'盖印即刻执行，不能撤销。</p>'+
       (affordable?foot(['close','改拟'],['approve','盖印',true]):foot(['close','改拟'])),!!details);
   }
-  function inspect(place,item){
+  function inspect(place,item,entity,pos){
+    hideCtx();
     if(memory)return true;
     if(s&&ReignDomains.locked(s)){domains.open('border');return true}
-    if(s?.living&&item&&housing.inspect(item))return true;
-    if(!s||!place)return false;
+    if(!s)return false;
+    if(entity){
+      const target=normalizeEntityTarget(entity);
+      if(target&&showCtx(target))return true;
+      if(target?.kind==='person'&&target.person?.id&&s.living?.people?.some(p=>p.id===target.person.id)){
+        housing.person(target.person.id);return true;
+      }
+      if(target?.kind==='caravan'){show('economy');return true}
+      return false;
+    }
+    if(item){
+      if(s.living&&housing.inspect(item))return true;
+      const target=item.tool==='farm'?{kind:'field',item}:{kind:'building',item};
+      return showCtx(target);
+    }
+    if(!place)return false;
     if((s.frontier||s.plan)&&frontier.inspect(place))return true;
-    const n=fields.find(place);
-    if(n){show('field',n);return true}
+    const n=fields.find(place)||(place.kind==='field'&&Number.isInteger(place.fieldId)?place.fieldId:0);
+    if(n){
+      if(showCtx({kind:'field',fieldId:n,mark:place}))return true;
+      show('field',n);return true;
+    }
+    const village=detectVillage(place);
+    if(village&&showCtx(village))return true;
+    if(ctxPlaceKinds.has(place.kind)){
+      const mark=(place.kind==='canal'||place.kind==='river')&&pos&&Number.isFinite(pos.x)&&Number.isFinite(pos.z)
+        ?{...place,x:pos.x,z:pos.z}:place;
+      if(showCtx({kind:'building',place:mark}))return true;
+    }
     const id={mill:'water',canal:'water',store:'economy',shop:'economy',stall:'economy',yamen:'desk',barracks:'office'}[place.kind];
     if(id){show(id);return true}
     return false;
@@ -584,6 +863,8 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
     else show(id,arg);
   }
   document.addEventListener('click',e=>{
+    const ctxBtn=e.target.closest('button[data-ctx-id]');
+    if(ctxBtn&&!ctxBtn.disabled&&infoEl?.contains(ctxBtn)){handleCtxAction(ctxBtn);return}
     const button=e.target.closest('button[data-reign]');
     if(button&&!button.disabled)dispatch(button.dataset.reign);
   });
@@ -610,6 +891,9 @@ function openReign({terrain,model,cam,folio,ui,dirty,sync,fly,notify,modal,start
     }
     if(e.code==='KeyF'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.repeat&&(s.frontier||s.plan)){
       e.preventDefault();frontier.open();return;
+    }
+    if(e.key==='Escape'&&!building&&infoEl&&!infoEl.hidden&&infoEl.classList.contains('ctx-mode')){
+      e.preventDefault();hideCtx();infoEl.hidden=true;return;
     }
     if(e.key==='Escape'&&building&&!ui.tool&&!ui.zoneBrush)endBuild();
     if(!building&&e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){

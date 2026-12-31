@@ -17,6 +17,56 @@ function openCounty(){
   const {tools}=CountyBuild;
   let toastTimer,changed=true,activeUntil=0,plotNo=0;
   let frameId=0,wakeTimer=0,drawing=false,synced,syncedKey='',overlayScene,wallTopoKey='',wallTopoCache=null;
+  let activeLayerData=null,lastSyncedLayerData=null,lastHoverText='',lastAutoKey=null;
+  function layerBounds(){
+    const b=terrain.bounds;
+    const hx=b?.halfX??b?.x??68,hz=b?.halfZ??b?.z??55;
+    return {minX:-hx,maxX:hx,minZ:-hz,maxZ:hz};
+  }
+  function resolveTod(mode){
+    if(mode!=='auto')return mode==='dusk'||mode==='night'?mode:'day';
+    const st=reign?.displayState;
+    if(Number.isFinite(st?.day)){
+      return ['day','dusk','night'][((Math.floor(st.day)-1)%3+3)%3];
+    }
+    const season=document.documentElement.dataset.season;
+    return season==='autumn'?'dusk':season==='winter'?'night':'day';
+  }
+  function applyTod(mode){
+    const next=resolveTod(mode);
+    if(document.documentElement.dataset.tod!==next){
+      document.documentElement.dataset.tod=next;
+    }
+    lastAutoKey=mode==='auto'?((reign?.displayState?.day??'')+'|'+(document.documentElement.dataset.season||'')):null;
+  }
+  function setHoverText(text){
+    const next=text||'';
+    if(next===lastHoverText)return;
+    lastHoverText=next;
+    layers?.setHover(next);
+  }
+  const layers=globalThis.countyMapLayers?.mount({
+    hud:$('#hud'),
+    onLayer(id){
+      if(!id){
+        activeLayerData=null;
+        lastSyncedLayerData=null;
+        atlas.setLayer(null);
+        layers?.sync(null);
+      }
+      setHoverText('');
+      dirty();
+    },
+    onTod(tod){
+      applyTod(tod);
+      dirty();
+    },
+    onClose(){dirty()}
+  })||null;
+  ui.onHover=c=>{
+    if(!layers||!c||!activeLayerData){setHoverText('');return}
+    setHoverText(globalThis.countyMapLayers?.describeCell?.(activeLayerData,c.x,c.z)||'');
+  };
   function wake(){
     if(drawing||frameId||document.hidden)return;
     clearTimeout(wakeTimer);
@@ -304,11 +354,20 @@ function openCounty(){
     if(reign||!work.history(redo))return;
     controls.reset();sync();notify(work.warning()||(redo?'已重做':'已撤销'));
   }
-  function inspect({x,z},lookup=false){
-    if(returnView)return;
+  function inspect(hit,lookup=false){
+    if(returnView||!hit)return;
+    const x=hit.x,z=hit.z;
     if(lookup&&reign?.lookup(x,z))return;
     const item=model.at(x,z),place=terrain.at(x,z);
-    if(reign?.inspect(item?null:place,item))return;
+    let entity=hit.entity||null;
+    if(!entity&&typeof graphics.pickEntity==='function'){
+      const picked=graphics.pickEntity(x,z,1.35);
+      const flatItem=item&&(item.tool==='road'||item.tool==='bridge'||item.tool==='canal'||item.tool==='farm');
+      if(picked&&(!item||flatItem||Math.hypot(picked.x-x,picked.z-z)<0.75)){
+        entity=picked.entity||picked;
+      }
+    }
+    if(reign?.inspect(item?null:place,item,entity,hit))return;
     const free=model.plan('road',x,z).ok;
     const water=model.plan('bridge',x,z).ok;
     const coord=(x<0?'西':'东')+Math.abs(x)+'　'+(z<0?'北':'南')+Math.abs(z);
@@ -513,13 +572,26 @@ function openCounty(){
     controls.step(dt);
     if(cam.travelling()){cam.advance(now);dirty(true)}
     const active=now<activeUntil;
+    const st=reign?.displayState||null;
+    if(layers?.getTod()==='auto'){
+      const autoKey=(st?.day??'')+'|'+(document.documentElement.dataset.season||'');
+      if(autoKey!==lastAutoKey)applyTod('auto');
+    }
     if(changed){
       plans=controls.preview();hint(plans);
       $('#district').textContent=countyDistrict(cam.view,terrain);
       $('#needle').style.transform='rotate('+cam.view.a+'rad)';
+      const layerId=layers?.getLayer()||'';
+      activeLayerData=layerId&&globalThis.countyMapLayers?.compute
+        ?globalThis.countyMapLayers.compute(layerId,st,model,terrain,layerBounds())
+        :null;
+      atlas.setLayer(activeLayerData);
+      if(activeLayerData!==lastSyncedLayerData){
+        lastSyncedLayerData=activeLayerData;
+        layers?.sync(activeLayerData);
+      }
       atlas.draw(ui.tool,plans);
       reign?.drawRoute();
-      const st=reign?.displayState;
       const showPlanOverlay=!!(ui.zoneBrush||ui.zoneDrag||ui.tool==='wall'||ui.tool==='gate'||(!reign&&st?.plan?.project));
       if(showPlanOverlay&&globalThis.CountyCityOverlay){
         const base=st||{plan:{zones:work.zones?.()}};

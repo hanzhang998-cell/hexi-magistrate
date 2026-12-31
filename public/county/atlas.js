@@ -68,10 +68,22 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
     for(const {x,z,w,d} of items)ctx.fillRect(px(x-w/2),pz(z-d/2),w*kx,d*kz);
   }
 
+  let layerData=null;
+  function setLayer(data){layerData=data||null}
   function drawMap(canvas,full=false) {
     const g=canvas.getContext('2d');
     g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
     g.drawImage(base,0,0);
+    if(layerData&&layerData.layerId&&globalThis.countyMapLayers?.drawMini){
+      const b=bOf(),sc=scaleOf();
+      const minX=Math.floor(-b.x),maxX=Math.floor(b.x);
+      const minZ=Math.floor(-b.z),maxZ=Math.floor(b.z);
+      const bw=maxX-minX+1,bh=maxZ-minZ+1;
+      g.save();
+      g.translate(px(minX-.5),pz(minZ-.5));
+      globalThis.countyMapLayers.drawMini(g,{minX,maxX,minZ,maxZ},bw*sc.kx,bh*sc.kz,layerData);
+      g.restore();
+    }
     const {x,z}=cam.view;
     g.fillStyle='#fffae930';g.lineWidth=full?4:9;g.strokeStyle='#aa3e26';g.beginPath();
     for(const [u,v] of [[0,0],[innerWidth,0],[innerWidth,innerHeight],[0,innerHeight]]){
@@ -115,6 +127,9 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
       overlay.width=Math.round(innerWidth*ratio);overlay.height=Math.round(innerHeight*ratio);
     }
     g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,innerWidth,innerHeight);
+    if(layerData&&layerData.layerId&&globalThis.countyMapLayers?.drawOverlay){
+      globalThis.countyMapLayers.drawOverlay(g,cam,layerData,{width:innerWidth,height:innerHeight,alpha:0.42});
+    }
     if(tool) {
       if(cam.scale()>10){
         const b=bOf();
@@ -148,7 +163,7 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
     }
     drawMap(mini);
   }
-  return {sync,draw,full,resetOverlay,bounds:bOf,scale:scaleOf};
+  return {sync,draw,full,resetOverlay,setLayer,bounds:bOf,scale:scaleOf};
 }
 
 function countyDistrict(view,terrain){
