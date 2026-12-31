@@ -1,8 +1,18 @@
 # 河西守令 · 换电脑接手指南
 
-开发目标是 Steam 离线单机，目前可运行的是浏览器原型。
+开发目标是 Steam 离线单机。当前可用 PC 浏览器单文件和桌面候选包，尚未上架。
 
-## 当前接续点 · PC 地契与民生
+## 当前接续点 · PC 全程版
+
+本轮从 `a971ef8` 接续，分支 `dev/hexi-domains`。先读[全程验收](docs/河西守令/全程验收.md)、[执行计划](docs/河西守令/全项目执行计划.md)、[发行检查](desktop/发行检查.md)。下文各旧版记录保留原时点的入口和下一步。只验收 PC。
+
+1. 试玩用[离线包](docs/domains/hexi-domains.zip)，开发用 `npm start` 和 [任职模式](http://127.0.0.1:8080/county/?play)。点「六曹试局 → 河谷点兵」按 G。H 查户，L 查契，F 办开荒城防。详见[试玩指南](public/reign/README.md)。
+2. `Reign.campaign` 为正式新任职入口，承接 `Reign.govern` 的立籍立契，再加 `domains/open:normal` 或其他难度。保留旧入口与 `Reign.start` 重演。旧任职由玩家按 G 自行启用，不回算。六曹试局使用独立存档组。
+3. `public/reign/domains.js` 按顺序挂接城乡、水土、产业、司法、州郡、边防。推进和记账只经任职引擎，月底报告保留 24 期。阵中必须限制经营和推进，读档回到待令。地图、UI、设色与音效不写入账本。升级前请保留各代样档作对照。
+4. 运行 `npm test`、`npm run test:years` 和 `npm run test:century`。更改规则后重演 `npm run samples:domains` 并核对差异，再运行 `npm run package:reign` 和 `npm run package:county`。在打包单文件上执行 `tests/domains-browser.cjs` 的平面与 --webgl 两轮。桌面组装需官方 Electron 45.8.3 原包，详见发行检查。
+5. 后续先做 14 的独立玩家首年测试、后期盈余与多路线难度对照、素材授权复核。15 需原生 Windows 和全新系统离线验证，覆盖中文路径、实机显卡、更新、卸载保档和损坏恢复。未经授权不签名、上传或发布。
+
+## PC 地契与民生记录
 
 从 `df620b1` 接续，在 `dev/hexi-deeds` 完成 8D 的七类地权、征地补偿、就业和教育。先读[本轮验收](docs/河西守令/地契民生验收.md)、[执行计划](docs/河西守令/全项目执行计划.md)和[试玩指南](public/reign/README.md)。按当前用户要求只做 PC。下一步从家庭与村落的细化开始，同时保留 120 户田籍的独立账目。
 

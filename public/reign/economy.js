@@ -121,7 +121,7 @@
   }
 
   function irrigate(s) {
-    for(const f of s.families)f.water=f.index<=s.fields[f.area];
+    for(const f of s.families)f.water=s.domains&&s.watershed?!!s.watershed.wet[f.id]:f.index<=s.fields[f.area];
   }
 
   function register(s) {
@@ -132,7 +132,7 @@
     });
     for(const f of s.families) {
       const row=rows[f.field-1];
-      if(f.index<=s.fields[f.area])row.water++;
+      if(s.domains&&s.watershed?f.water:f.index<=s.fields[f.area])row.water++;
       row.grain=round(row.grain+f.grain);
       row.money=round(row.money+f.money);
       row.harvest+=f.harvest;
@@ -194,13 +194,15 @@
     if(s.day>270)return;
     const share=s.day<=150?.42/150:.58/120;
     const farm=Math.min(20,built(s,'farm'))*.38+Math.min(5,s.frontier?.fields||0)*.12;
-    const seepage=Math.min(24,built(s,'canal'))*.08+running(s,'well')*.4;
+    const seepage=(s.domains&&s.watershed?0:Math.min(24,built(s,'canal'))*.08)+running(s,'well')*.4;
     const harvest=s.day===150||s.day===270;
     const shareDue=taxes[s.tax].share-running(s,'academy')*2;
     let gross=0,dues=0;
     for(const f of s.families) {
       const yieldRate=f.water?(s.drought?23:26.1):(s.drought?4.7:11.3);
-      f.growth+=(yieldRate+farm+(f.water?0:seepage))*(.92+(f.id*23%17)*.01)*share;
+      const land=s.domains&&s.villages?ReignVillages.factor(s,f):1;
+      const weather=s.domains&&s.watershed?ReignWatershed.factor(s,f):1;
+      f.growth+=(yieldRate+farm+(f.water?0:seepage))*(.92+(f.id*23%17)*.01)*share*land*weather;
       if(!harvest)continue;
       // 实收以户计，田赋按累计量取整，确保分粮、仓粮与记入年考的产出一致。
       const amount=Math.round(f.growth);
@@ -243,7 +245,8 @@
       const reserve=s.day>=270?5.1:s.day>=150?2.56:3.2;
       for(const f of s.families) {
         const sold=Math.max(0,round(f.grain-reserve));
-        const earned=round(wage+sold*s.price*share);
+        const rural=s.domains&&s.villages?.rows[f.id-1];
+        const earned=round((rural?.sick||rural?.displaced?0:wage)+sold*s.price*share);
         f.income=round(f.income+earned);
         f.money=round(Math.max(0,f.money+earned-.102));
         f.grain=round(f.grain-sold);
@@ -265,9 +268,11 @@
           m.sales+=paid;
         }
       }
-      const food=Math.min(.02,f.grain);
+      const rural=s.domains&&s.villages?.rows[f.id-1];
+      const need=(rural?.sick||rural?.displaced) ? .03 : .02;
+      const food=Math.min(need,f.grain);
       f.grain=round(f.grain-food);
-      f.hungry=food<.02?f.hungry+1:0;
+      f.hungry=food<need?f.hungry+1:0;
       if(f.hungry)hungry++;
       eaten+=food;
     }

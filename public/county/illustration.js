@@ -174,9 +174,11 @@ function countyIllustration(canvas,terrain,cam) {
     }
   }
 
+  let season=''
+  const leaves={spring:['#9fa856bd','#99af67de','#b8c57eff','#d1c56eb5'],summer:['#496749c7','#668459cd','#85985bd6','#a4aa57ce'],autumn:['#a14926cd','#c06a26ca','#d9912ad5','#e3ac43d1'],winter:['#726c5a99','#9698929a','#d2d1bcc7','#e4e5dbdf']}
   function tree(p,s){
     const yellow=rand()>.42
-    const tones=yellow?['#c78331b8','#e0a13ac9','#eebb5db9','#f5c65cb8']:['#798062ac','#99a171bf','#ada977b3','#c9c386b4']
+    const tones=leaves[season]||(yellow?['#c78331b8','#e0a13ac9','#eebb5db9','#f5c65cb8']:['#798062ac','#99a171bf','#ada977b3','#c9c386b4'])
     spot(p(0,0),scale*s*1.11,scale*s*.48,shadow)
     line(p(0,0),p(.049,.024,s*2.39),wood,Math.max(.72,.122*s*scale))
     for(let j=0;j<8;j++){
@@ -1459,10 +1461,11 @@ function countyIllustration(canvas,terrain,cam) {
     }
   }
 
-  function draw(seconds,moving,_plan){
+  function draw(seconds,moving,_plan,tintName){
+    season=tintName||''
     // 低配设备只在镜头、营造物或水纹变化时重画。
     const {x,z,size,a,p}=cam.view
-    const signature=[innerWidth,innerHeight,x,z,size,a,p,moving].join('/')
+    const signature=[season,innerWidth,innerHeight,x,z,size,a,p,moving].join('/')
     if(signature===last&&(!animated||Math.floor(seconds*9)===Math.floor(clock*9)))return
     last=signature
     const budget=moving?530000:2200000

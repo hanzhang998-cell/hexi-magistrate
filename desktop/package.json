@@ -1,0 +1,8 @@
+{
+  "name": "hexi-magistrate",
+  "productName": "河西守令",
+  "version": "1.1.0",
+  "description": "河西守令 · 全程版",
+  "main": "main.cjs",
+  "private": true
+}

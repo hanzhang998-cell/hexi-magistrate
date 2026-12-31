@@ -75,7 +75,13 @@ async function run(browser){
   await p.click('#file');await click('save:1');
   const download=p.waitForEvent('download');await click('export');
   const file=await (await download).path();
-  await close();await click('next');await close();await p.click('#file');await click('load:1');
+  await close();
+  const stamp=await p.innerText('#timebar strong');
+  await click('next');
+  // 新的节候预警可能早于下一份需要开卷的公文。
+  assert.notEqual(await p.innerText('#timebar strong'),stamp);
+  if(await p.locator('#folio[open]').count())await close();
+  await p.click('#file');await click('load:1');
   assert.deepEqual(await stats(),before);
   await p.reload();await open();await click('load:auto');
   assert.deepEqual(await stats(),before);
@@ -85,7 +91,8 @@ async function run(browser){
   console.log('通过东渠轮灌、点田、公堂取证、委任、实际落笔、存取及导入，未写自由营造图册。');
   if(!gl){
     async function annual(year,poor=false){
-      for(let i=0;i<26;i++){
+      // 六曹运行后节候预警、灾情与军报会独立暂停。
+      for(let i=0;i<58;i++){
         if(await p.locator('dialog[open]').count()){
           const actions=await p.locator('#folio button[data-reign]:enabled').evaluateAll(els=>els.map(el=>el.dataset.reign));
           if(actions.includes('act:career:confirm')){
@@ -106,6 +113,18 @@ async function run(browser){
         await click('act:career:next');
         if(year===2){await click('water','#desks');await click('act:water:seal')}
       }
+      // 入夏先加堤，河谷有警时补给出战。忽视汛灾和兵饷会逐年损失民心与守备。
+      await p.keyboard.press('g');
+      if(year!==2){
+        await p.click('.dm-tabs [data-d-tab=watershed]');
+        await p.click('[data-d-act=bank]');
+      }
+      await p.click('.dm-tabs [data-d-tab=border]');
+      if(await p.locator('[data-d-act=quick]:enabled').count()){
+        await p.click('[data-d-act=supply]');
+        await p.click('[data-d-act=quick]');
+      }
+      await close();
       await annual(year);
     }
     await shot('入京诏书');

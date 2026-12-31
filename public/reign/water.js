@@ -92,7 +92,8 @@
     }
     if(turn<w.rotateUntil)amount=Math.max(amount,w.base+21);
     w.intake=amount;
-    Object.assign(s,supply(s,amount,w.status==='draft'?w.oldRoute:w.route));
+    const base=supply(s,amount,w.status==='draft'?w.oldRoute:w.route);
+    Object.assign(s,s.domains&&s.watershed?ReignWatershed.allocate(s,base):base);
     w.tax=w.policy&&s.irrigated?policies[w.policy].tax:0;
   }
 
@@ -411,6 +412,7 @@
   function details(s) {
     const w=s.water,q=quote(s);
     const lines=[report(s.fields)+'。'+(s.cut?'上游截水，减供 '+s.cut+' 户。':'')];
+    if(s.domains&&s.watershed)lines.push('东渠估算按旧例分水。乡簿按节候、闸令、支渠和汲井实记，可在「水土灾荒」核查。');
     if(w.status==='draft'){
       lines[0]+=' '+draftTerm(s);
       lines.push(w.agentName+' · '+routes[w.route].name+' · '+price(q)+

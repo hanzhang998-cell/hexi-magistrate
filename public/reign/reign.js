@@ -59,6 +59,11 @@
       s.year++;s.day=1;s.turn++;s.drought=s.year%3===2;s.merit=60;
       if(!s.reply)s.cut=0;
       for(const m of Object.values(modules))m.newYear?.(s,log);
+      if(s.domains){
+        const before=balance();
+        ReignDomains.newYear(s,model,ground,log);
+        settle(before,'六曹岁首交接');
+      }
       ReignWater.refresh(s);ReignEconomy.irrigate(s);
       log('新岁开印。'+(s.drought?'雪水偏少，旱情传至河西。':'祁连融雪，春耕将至。'));
     }
@@ -66,6 +71,13 @@
       if(s.review||s.ending)return false;
       const status=s.water.status,prior=s.petitions.length,reply=s.reply,grant=s.water.grantAt,deadline=s.water.deadline,rotate=s.water.rotateUntil;
       let renovated=false;
+      if(s.domains){
+        let last=balance();
+        ReignDomains.daily(s,model,ground,log,(before,label)=>{
+          settle(before,label);last=balance();
+        });
+        settle(last,'防灾口粮');
+      }
       for(const [key,m] of Object.entries(modules)){
         const b=balance(),homes=s.homes;
         m.daily(s,log);
@@ -92,9 +104,10 @@
       const finished=frontier&&ReignFrontier.daily(s,log);
       if(s.tenure&&finished)ReignCivic.sync(s,model,ground);
       ReignEconomy.irrigate(s);
+      if(s.domains)ReignDomains.report(s);
       ticks++;
       if(s.review)return true;
-      const pause=renovated||!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
+      const pause=s.domains?.alert===s.turn||renovated||!!finished||grant!==s.water.grantAt||status!==s.water.status||s.petitions.length>prior||
         reply!==s.reply||deadline===s.turn+1||rotate===s.turn+1||[30,150,180,270].includes(s.day);
       s.turn++;s.day++;
       return pause;
@@ -102,7 +115,7 @@
     function advance(n=1,interrupt=true,checkpoint){
       let ran=0,paused=false;
       if(!Number.isSafeInteger(n)||n<1)return {ran,paused};
-      while(ran<n&&!s.review&&!s.ending){
+      while(ran<n&&!s.review&&!s.ending&&!(s.domains&&ReignDomains.locked(s))){
         paused=day();ran++;
         if(checkpoint){
           if(s.review)checkpoint('year');
@@ -154,10 +167,12 @@
       return true;
     }
     function act(subject,id){
-      if(s.ending||s.review&&subject!=='career')return false;
+      if(typeof subject!=='string'||s.ending||s.review&&subject!=='career'||s.domains&&ReignDomains.locked(s)&&subject!=='border')return false;
       const b=balance(),rank=s.rank,review=!!s.review;
       let label;
-      if(['civic','employment','education','land'].includes(subject)){
+      if(subject==='domains'||s.domains&&Object.hasOwn(ReignDomains.names,subject)){
+        if(!root.ReignDomains||!(label=ReignDomains.action(s,subject,id,model,ground,log)))return false;
+      }else if(['civic','employment','education','land'].includes(subject)){
         if(!(label=ReignCivic.action(s,model,ground,subject,id,log)))return false;
       }else if(subject==='living'){
         if(!(label=ReignBorough.act(s,model,ground,id,log)))return false;
@@ -185,6 +200,7 @@
         ReignBorough.reconcile(s,model,ground,log,subject==='case'?'县衙受理安置':undefined);
       }
       if(s.tenure&&!s.review&&!s.ending&&subject!=='civic')ReignCivic.sync(s,model,ground);
+      if(s.domains&&!s.review&&!s.ending)ReignDomains.sync(s,model,ground,log);
       if(rank>s.rank&&s.rank===0){
         const c=s.petitions.find(c=>c.kind==='cut');
         if(c){s.petitions.splice(s.petitions.indexOf(c),1);s.reply=s.turn+12;log('卸州印，未结截水案移交新任知州。')}
@@ -214,6 +230,11 @@
     game.act('civic','open');
     return game;
   }
+  function campaign(scenario,origin,terrainAt,selection=null,difficulty='normal'){
+    const g=govern(scenario,origin,terrainAt,selection);
+    if(!g.act('domains','open:'+difficulty))throw Error('六曹簿未能开立');
+    return g;
+  }
   function load(json,terrainAt){
     const x=JSON.parse(json);
     if(!['hexi-reign-1','hexi-reign-2'].includes(x?.version)||!Array.isArray(x.journal)||!Number.isSafeInteger(x.ticks)||x.ticks<0||
@@ -230,5 +251,5 @@
     }
     move(x.ticks);return game;
   }
-  root.Reign={start,inaugurate,govern,load,stories,origins,costs,date,modules};
+  root.Reign={start,inaugurate,govern,campaign,load,stories,origins,costs,date,modules};
 })(globalThis);

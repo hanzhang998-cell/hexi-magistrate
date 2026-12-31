@@ -1,0 +1,45 @@
+'use strict';
+const {app,BrowserWindow,ipcMain,session,shell,dialog}=require('electron');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {storage}=require('./files.cjs');
+const html=path.join(__dirname,'index.html'),url=pathToFileURL(html).href;
+app.setName('河西守令');
+app.setPath('userData',path.join(app.getPath('appData'),'HexiMagistrate'));
+let win;
+if(!app.requestSingleInstanceLock())app.quit();
+else{
+  app.on('second-instance',()=>{if(win){win.restore();win.focus()}});
+  app.on('window-all-closed',()=>app.quit());
+  app.whenReady().then(async()=>{
+    const dir=path.join(app.getPath('userData'),'saves');
+    const saves=storage(dir);
+    const allowed=e=>win&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame&&e.senderFrame.url===url;
+    for(const [channel,handler] of Object.entries({'slot-read':saves.read,'slot-write':saves.write,'slot-recovered':saves.recovered})){
+      ipcMain.on(channel,(e,...args)=>{
+        try{e.returnValue=allowed(e)?handler(...args):false}
+        catch{e.returnValue=false}
+      });
+    }
+    ipcMain.on('show-saves',e=>{if(allowed(e))shell.openPath(dir)});
+    const sessionHere=session.defaultSession;
+    sessionHere.setPermissionRequestHandler((_c,_p,cb)=>cb(false));
+    sessionHere.setPermissionCheckHandler(()=>false);
+    sessionHere.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(_req,cb)=>cb({cancel:true}));
+    win=new BrowserWindow({title:'河西守令',width:1440,height:900,minWidth:1000,minHeight:700,show:false,
+      backgroundColor:'#eedcbc',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),
+        contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true,webviewTag:false,spellcheck:false}});
+    win.setMenu(null);
+    win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+    win.webContents.on('will-navigate',e=>e.preventDefault());
+    win.webContents.on('before-input-event',(e,input)=>{
+      if(input.type==='keyDown'&&input.key==='F11'){e.preventDefault();win.setFullScreen(!win.isFullScreen())}
+    });
+    win.webContents.on('render-process-gone',(_e,details)=>{
+      if(details.reason==='clean-exit'||!win||win.isDestroyed())return;
+      const choice=dialog.showMessageBoxSync(win,{type:'warning',title:'河西守令',message:'画面意外关闭。可回到标题页继续最近一次存档。',buttons:['重新打开','退出']});
+      if(choice===0)win.loadFile(html);else app.quit();
+    });
+    await win.loadFile(html);win.show();
+  }).catch(err=>{dialog.showErrorBox('河西守令无法启动',err.message);app.quit()});
+}

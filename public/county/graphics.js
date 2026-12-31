@@ -197,9 +197,10 @@ function countyGraphics(canvas,terrain,cam) {
   const paper=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,.1,10);
   lens.position.z=1;
   const brush=new T.ShaderMaterial({
-    uniforms:{pigment:{value:target.texture},stepPx:{value:new T.Vector2()}},
+    uniforms:{climate:{value:0},pigment:{value:target.texture},stepPx:{value:new T.Vector2()}},
     vertexShader:'varying vec2 loc;void main(){loc=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
+      uniform float climate;
       uniform sampler2D pigment;
       uniform vec2 stepPx;
       varying vec2 loc;
@@ -222,6 +223,15 @@ function countyGraphics(canvas,terrain,cam) {
         c=mix(c,(l+r+u+d)*.25,.26);
         float lum=dot(c,vec3(.28,.61,.11));
         c=mix(vec3(lum),c,.84);
+        // 根据原有颜料分出枝叶和明亮屋脊，四季仍保留墨线和瓦纹。
+        float leaf=smoothstep(.06,.19,c.g-c.b)*smoothstep(-.16,.01,c.g-c.r);
+        if(climate==1.) c=mix(c,vec3(.56,.64,.36)*(.53+lum),leaf*.47);
+        if(climate==2.) c=mix(c,vec3(.27,.48,.31)*(.6+lum),leaf*.62);
+        if(climate==3.) c=mix(c,vec3(.91,.56,.22)*(.5+lum),leaf*.8);
+        if(climate==4.) {
+          float snow=smoothstep(.51,.81,lum+g*.115);
+          c=mix(c,vec3(.89,.92,.93),.09+snow*.58+leaf*.1);
+        }
         vec3 paperColor=vec3(1.,.942,.854);
         c=mix(c,paperColor,.115+.26*smoothstep(.73,1.06,loc.y));
         c=mix(c,vec3(.19,.15,.126),clamp((edge-.042)*.39,0.,.41)*(.58+.68*f));
@@ -244,7 +254,8 @@ function countyGraphics(canvas,terrain,cam) {
     }
     return factor;
   }
-  function draw(t,moving,plan) {
+  function draw(t,moving,plan,season='') {
+    brush.uniforms.climate.value=({spring:1,summer:2,autumn:3,winter:4})[season]||0;
     const {x,z,a,p}=cam.view, unit=cam.scale();
     const factor=resize(moving);
     camera.right=innerWidth/(2*unit);

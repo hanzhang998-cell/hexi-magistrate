@@ -20,6 +20,7 @@
   const points = value=>Math.max(0,Math.min(100,round(value)));
   const annual = s=>s.career.years.at(-1);
   const graded = s=>annual(s)?.year===s.year;
+  const regional = s=>s.domains&&s.regions?root.ReignRegions.influence(s):{verdict:0,competition:0,produce:0};
 
   function begin(s) {
     const border = s.scenario==='border' || s.rank===4;
@@ -78,7 +79,7 @@
       mean('order'),mean('defense'),s.merit].map(points);
     const weighted=marks.map((v,i)=>v*t.weights[i]);
     const local=round(weighted.slice(0,6).reduce((a,b)=>a+b,0)/(100-t.weights[6]));
-    const court=round(weighted.reduce((a,b)=>a+b,0)/100);
+    const court=points(weighted.reduce((a,b)=>a+b,0)/100+regional(s).verdict);
     return {local,court,marks};
   }
   function daily(s,log=noop) {
@@ -110,10 +111,10 @@
 
   function promotion(s) {
     const t=s.career.term;
-    return t.cutoff-Math.min(2,Math.floor(s.influence/6));
+    return t.cutoff-Math.min(2,Math.floor(s.influence/6))-regional(s).competition;
   }
   function qualifies(s) {
-    return s.rank>=capital.rank && s.homes>=capital.homes && s.output>=capital.output;
+    return s.rank>=capital.rank && s.homes>=capital.homes && s.output+regional(s).produce>=capital.output;
   }
   function canPetition(s) {
     return s.year<s.career.inviteFrom && !s.career.petition;
@@ -187,6 +188,8 @@
     c.petition=false;
     r.rank=s.rank;
     r.fails=s.fails;
+    if(s.domains&&s.regions)r.region={...regional(s),report:root.ReignRegions.summary(s),
+      battles:s.border?.battles||0,fallen:s.border?.fallen.length||0};
     c.years.push({...r,grade:c.grade,mid:t.mid,weights:t.weights,city:portrait(s)});
     log(action+'。正式考绩 '+r.court+' 分，'+r.result+'。'+(r.stage==='invite'?'朝廷已发入京诏书。':''));
   }
@@ -255,8 +258,11 @@
     lines.push(grades[c.grade]+titles[s.rank]+'。职权包括'+powers.slice(0,s.rank+1).join('、')+'。');
     if (s.rank<4 && (!r || r.stage==='draft')) lines.push('下职'+titles[s.rank+1]+'，可办'+powers[s.rank+1]+'。'+
       (t.vacancy?'本年竞争须达 '+promotion(s)+' 分。':'本年暂无空缺。'));
+    const adj=regional(s);
+    if(s.domains&&s.regions)lines.push('州务与追责合计 '+adj.verdict+' 分，升职竞争加成 '+adj.competition+
+      ' 分。属县收成的一成折计 '+adj.produce+' 石，仅计入入京实收。');
     lines.push('入京需当年及格。'+titles[s.rank]+' / '+titles[capital.rank]+'，'+s.homes+' / '+capital.homes+' 户，实收 '+
-      round(s.output||0)+' / '+capital.output+' 石。');
+      round((s.output||0)+adj.produce)+' / '+capital.output+' 石。');
     if (c.petition) lines.push('求调疏已递，待年末核准。');
     else if (canPetition(s) && !r?.reply) lines.push('上次请留后，第 '+c.inviteFrom+' 年可再邀。也可先上书求调。');
     return lines;
@@ -274,6 +280,8 @@
     for (const row of c.years) {
       const a=row.city,b=a.buildings;
       rows.push('第 '+row.year+' 年 · 地方 '+row.local+'，朝廷 '+row.court+'。'+row.action+'，'+row.result+'。'+(row.reply?row.reply+'。':''));
+      if(row.region)rows.push(row.region.report+'。调考 '+row.region.verdict+' 分，属县折计 '+row.region.produce+
+        ' 石。历年交战 '+row.region.battles+' 次，阵亡 '+row.region.fallen+' 人。');
       const rate={light:'轻赋',normal:'常赋',heavy:'加征'}[a.tax];
       rows.push((a.agent?'水务由'+a.agent+'经办。':'')+(a.measures.length?a.measures.join('、')+'。':'')+
         '岁末行'+rate+'，实收 '+round(a.output)+' 石，商队运入 '+round(a.arrivals)+' 石。'+a.homes+' 户，民心 '+a.trust+'，自建民宅 '+(b.house||0)+' 座、商铺 '+(b.shop||0)+' 间。');

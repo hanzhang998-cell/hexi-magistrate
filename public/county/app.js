@@ -36,7 +36,7 @@ function openCounty(){
     hideInfo();dirty();
   }
   function fly(place){
-    folio.close();hideInfo();controls.reset();cam.go(place);dirty(true);
+    folio.close();hideInfo();controls.reset();cam.go(place);if(document.documentElement.hasAttribute('data-still'))cam.advance(Infinity);dirty(true);
   }
   let returnView=null,viewIndex=0;
   const gallery=$('#gallery');
@@ -170,7 +170,7 @@ function openCounty(){
     }catch{notify('浏览器未允许全屏')}
   };
   function modal(title,contents,wide=false){
-    folio.classList.remove('dossier','catalogue','survey','borough','civic','cv-confirm');
+    folio.classList.remove('dossier','catalogue','survey','borough','civic','cv-confirm','domains');
     controls.reset();hideInfo();$('#toast').hidden=true;
     folio.classList.toggle('wide',wide);
     $('#folio section').innerHTML='<small>河西守令　·　县城与郊野</small><h2>'+title+'</h2>'+contents;
@@ -200,6 +200,7 @@ function openCounty(){
       '<p><b>游览</b>　拖动或 WASD 平移，滚轮缩放。右键左右拖动转向、上下拖动调俯角。Q / E 也能转向，点「北」归正。</p>'+
       '<p><b>寻路</b>　点地名或按 M 打开舆图。在营造栏点「建筑近赏」看门楼、店铺和村舍，用左右箭头切换，Esc 回到原位。</p>'+
       '<p><b>营造</b>　点「营造总册」选建筑，自动寻址或自行选址。青色可建，红色跳过。按 R 转向。路、渠、桥、墙和胡杨可拖动连建，按住 Shift 拖动可平移。</p>'+
+      (governing?'<p><b>六曹</b>　按 G 查城乡、水土、产业、司法、州郡和军务。指引和设置也在六曹中。L 查民生，按 Alt 点地块查地契。</p>':'')+
       (governing?'<p><b>户籍</b>　按 H 查宅院、迁居、招徕与民营。可在实景点民居查看租户。开荒局按 F 筹办城防。</p>':'')+
       (governing?'<p><b>任职</b>　点「书案」受理来报，选择「下一事」快进至关键日期。时间在批阅时暂停。营造需要动用库银，盖印后不能撤销。书册可存档、读档或另行赴任。</p>':'<p><b>图册</b>　右键单击或 Esc 退出营造。Ctrl + Z 撤销，Ctrl + Y 重做。工程自动保存到本机，可用书册按钮导出。</p>')+
       (primary.flat?'<p>设备未启用 WebGL，当前显示平面舆图。</p>':
@@ -287,10 +288,11 @@ function openCounty(){
     }
     const plan=plans.length===1&&plans[0].ok?plans[0]:null;
     // 仅光标在同格内移动时复用当前场景。低速设备的动态点景降低刷新频率。
-    const signature=changed?[...Object.values(cam.view),innerWidth,innerHeight,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
-    const delay=graphics.flat?150:graphics.low?950:32;
+    const signature=changed?[...Object.values(cam.view),document.documentElement.dataset.season,document.documentElement.dataset.original,document.documentElement.dataset.still,innerWidth,innerHeight,plan?.tool,plan?.x,plan?.z,plan?.rotation].join(','):lastScene;
+    const still=document.documentElement.hasAttribute('data-still');
+    const delay=still?Infinity:graphics.flat?150:graphics.low?950:32;
     if(signature!==lastScene||active!==moving||(!folio.open&&now-lastDraw>=delay)){
-      graphics.draw(now/1000,active,plan);
+      graphics.draw(still?0:now/1000,active,plan,governing&&!document.documentElement.hasAttribute('data-original')?document.documentElement.dataset.season:'');
       lastScene=signature;lastDraw=now;moving=active;
       if(!$('#loading').hidden){
         $('#loading').hidden=true;

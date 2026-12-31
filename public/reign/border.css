@@ -1,0 +1,8 @@
+.bd-map{position:relative;margin:8px 0;isolation:isolate;background:#ddc89b77;border:1px solid #b59660;padding:9px 12px;color:#543a20}
+.bd-map svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.bd-map b,.bd-map span{display:block;font-weight:bold}
+.bd-map b{text-align:right;color:#893d23}
+.bd-map div{display:flex;justify-content:space-evenly;gap:4px;margin-top:9px}
+.bd-map strong{min-width:25%;padding:5px;color:#2a4f41;border:2px double #796b44;background:#fff2d4dc;text-align:center;font-size:14px}
+.bd-map strong.won{color:#fff9df;background:#3a6353}
+.bd-map strong.lost{color:#fff9df;background:#90462b}

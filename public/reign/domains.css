@@ -1,0 +1,108 @@
+/* 与纸本舆图相同的墨绿、朱批和销金边。 */
+#folio.domains{padding:16px 22px 12px;width:min(1160px,96vw);height:min(808px,95dvh);max-height:95dvh;overflow:hidden}
+#folio.domains>section{height:100%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
+#folio.domains>section>small,#folio.domains>section>h2{display:none}
+#folio.domains .cross{top:14px;right:15px;border:1px solid #b08e5b;width:32px;height:32px}
+.domains button:not(.cross),[data-d-enable]{padding:6px 12px;border:1px solid #ad8956;background:#fff7de70;font:bold 15px/1.45 var(--kai);color:#52371e;white-space:normal}
+.domains button.selected,.domains button.dm-red,.domains button:enabled:not(.cross):hover{background:#304f47;color:#fff1ce;border-color:#355245}
+.domains button.dm-red{background:#983723;border-color:#983723}
+.domains button.selected:disabled{opacity:1}
+.domains button:focus-visible,.domains :is(input,select):focus-visible{outline:3px solid #ac5722;outline-offset:1px}
+.dm-head,.dm-tabs,.dm-foot,.dm-row{display:flex;align-items:center;gap:7px}
+.dm-head{padding-right:42px;gap:12px;font:15px/1.44 var(--kai)}
+.dm-head strong{font-size:26px;letter-spacing:3px;margin-right:10px}
+.dm-head span b{font:700 20px Georgia;color:#305045}
+.dm-fill{flex:1}
+.dm-tabs{gap:0;border-block:1px solid #ae8b58;padding:5px 0;margin:11px 0}
+.domains .dm-tabs button{background:none;flex:1 1 auto;border-color:transparent;font-size:16px;white-space:nowrap;padding:6px}
+.domains .dm-tabs button.selected{background:#304f47;color:#fff1ce;box-shadow:inset 0 0 0 2px #315245,inset 0 0 0 3px #d2ba84a6}
+.dm-page{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 5px 5px 2px;scrollbar-color:#ad9263 transparent;scrollbar-width:thin;line-height:1.65;outline:none}
+.dm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dm-card{min-width:0;border:1px solid #b89a655e;padding:13px 16px;background:#fff8df63}
+.dm-row{flex-wrap:wrap;margin:6px 0}
+.dm-page h3,.dm-page h4{font:700 20px/1.45 var(--kai);color:#28493f;letter-spacing:.06em;margin:0 0 6px}
+.dm-page h4{font-size:18px}
+.dm-page p,.dm-page table,.dm-page select,.dm-page input,.dm-foot{font:15px/1.62 system-ui,sans-serif}
+.dm-page p{margin:6px 0 10px;color:#51412e}
+.dm-page input,.dm-page select{background:#fff4d8;border:1px solid #b38e58;color:#4c3523;padding:5px 8px;max-width:100%}
+.dm-page table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
+.dm-page td,.dm-page th{border-bottom:1px solid #b1916259;padding:6px 8px}
+.dm-page th{background:#e2d2ad;color:#694a29}
+.dm-page tr:hover td{background:#e6cb9344}
+.dm-page summary{cursor:pointer;font-weight:bold;color:#774328}
+.dm-page .dm-note,.dm-foot{font-size:14px;color:#685139}
+.dm-page .dm-warn{color:#a0311c;font-weight:bold}
+.dm-foot{justify-content:space-between;margin-top:6px;gap:12px;border-top:1px solid #b6945f80;padding:6px 0 0}
+.dm-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dm-foot button{flex-shrink:0}
+.domains .dm-foot button{padding:3px 10px;font-size:14px}
+.dm-landscape{height:clamp(108px,18vh,164px);position:relative;overflow:hidden;background:#e5c88f}
+.dm-card svg[role="img"]{height:auto;stroke:none;stroke-linecap:butt}
+.dm-landscape svg{display:block;width:100%;height:100%}
+.dm-landscape>div{position:absolute;inset:0;background:linear-gradient(90deg,#f5e8c8 2%,#f7e7c6da 25%,transparent 69%);display:flex;flex-direction:column;justify-content:center;padding:0 22px}
+.dm-landscape h3{font-size:clamp(26px,3.8vh,36px);margin:0;letter-spacing:.19em}
+.dm-landscape p{max-width:55%;margin:0;line-height:1.45;font-weight:500}
+.dm-order{margin:12px 0;gap:8px}
+.domains .dm-order button{font-size:15px;padding:4px 12px}
+.dm-order strong{margin-right:6px;color:#86432b}
+.domains .dm-depts button{display:flex;align-items:center;gap:14px;padding:clamp(9px,1.85vh,19px) 15px;text-align:left;background:linear-gradient(100deg,#fbf0d5be,#fff8df57);border-color:#a7824e78}
+.dm-depts i{display:grid;place-items:center;font:700 24px/1.2 var(--kai);border:1px solid #ac5134;box-shadow:inset 0 0 0 2px #efdfc0,inset 0 0 0 3px #ac5134;color:#963721;width:44px;height:48px;flex:none}
+.dm-depts button:hover i{background:#9a402b}
+.dm-depts span{flex:1}
+.dm-depts small{display:block;font:14px/1.65 system-ui,sans-serif;color:#644e36;letter-spacing:0}
+.dm-depts em{font:28px/1 Georgia;color:#a67247}
+.dm-depts strong{font-size:20px;letter-spacing:.12em;color:#25473f}
+.dm-depts button:hover :is(small,strong,em,i){color:#fff0c9}
+#desks [data-reign=domains]{background:#96412b;color:#fff2d2}
+#arrival .dm-sample{display:flex;gap:9px;margin:0 0 12px}
+#arrival .dm-sample button{background:#284a41;color:#fbeac7;font-size:16px;border-color:#38564b;padding:9px 0}
+#arrival .dm-sample button+button{background:transparent;border-color:#9b814f;color:#643c23;flex:.52}
+#arrival .settings{gap:12px}
+#arrival .settings select{padding:0 7px}
+#arrival .front-options button{font-size:15px}
+#arrival .front-options button:first-child{background-color:#faf0d5a6;color:#5e3d28;border-color:#a7824e}
+#arrival .letters{width:min(473px,100%)}
+#arrival .premise{min-height:54px}
+:root[data-font=large]{--readsize:17px}
+:root[data-font=max]{--readsize:19px}
+:root:is([data-font=large],[data-font=max]) #folio:is(.domains,.dossier) :is(p,td,th,button,small,.choices span,.dm-note){font-size:var(--readsize)}
+:root[data-font] #folio.domains .dm-tabs button{font-size:clamp(14px,1.45vw,17px)}
+:root[data-still] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media (max-width:1160px){
+ #folio.domains{padding:12px 14px}
+ .dm-head{gap:7px;font-size:14px}
+ .dm-head strong{font-size:22px;margin:0}
+ .domains .dm-head button,.domains .dm-tabs button{padding:5px 7px}
+ .dm-grid{gap:8px}
+ .dm-card{padding:10px}
+}
+@media (max-height:760px){
+ #arrival{padding-block:15px}
+ #arrival .title{font-size:56px;margin:4px 0}
+ #arrival p{font-size:16px;line-height:1.5}
+ #arrival .settings{margin-top:15px;padding:14px 0 4px}
+ #arrival .begin{margin:8px 0 12px}
+ .dm-head button{padding:4px 8px}
+ .dm-tabs{margin:7px 0;padding:3px 0}
+}
+/* 平面图和立体图共享同一张物候表。 */
+:root:not([data-original])[data-season=spring] :is(#landscape,#sheet){filter:saturate(1.06)}
+:root:not([data-original])[data-season=summer] :is(#landscape,#sheet){filter:hue-rotate(7deg) saturate(1.17) contrast(1.02)}
+:root:not([data-original])[data-season=autumn] :is(#landscape,#sheet){filter:hue-rotate(-9deg) saturate(1.18)}
+:root:not([data-original])[data-season=winter] :is(#landscape,#sheet){filter:saturate(.53) brightness(1.07)}
+body.reigning:not(.choosing)::before{position:fixed;inset:0;z-index:1;content:"";pointer-events:none;display:none}
+body.reigning :is(#hud,#arrival,#gallery,#loading){z-index:2}
+:root:not([data-original])[data-season=winter] body.reigning:not(.choosing)::before,
+:root[data-weather=frost] body.reigning:not(.choosing)::before{display:block;background-image:radial-gradient(ellipse at 22px 29px,#ffffffe0 0 1.3px,transparent 2.4px),radial-gradient(ellipse at 62px 72px,#fff9 0 1.4px,transparent 2px),linear-gradient(170deg,#c1dae957,transparent);background-size:121px 127px,173px 149px,100% 100%;animation:dm-snow 9s linear infinite}
+:root[data-weather=sand] body.reigning:not(.choosing)::before{display:block;background:repeating-linear-gradient(-12deg,#c97e283a,#d69e543d 80px,#d78e2720 110px);background-size:160% 180%;animation:dm-sand 8s ease-in-out alternate infinite}
+:root[data-weather=dry] body.reigning:not(.choosing)::before{display:block;background:linear-gradient(#ffbc4929,#b0712f18)}
+@keyframes dm-snow{to{background-position:-121px 254px,-173px 149px,0 0}}
+@keyframes dm-sand{to{background-position:100% 70%}}
+
+#arrival .front-options button[data-reign]{background:#fff7e04f;border-color:#a58352;color:#50381f}
+#arrival .front-options button[data-reign]:hover{background:#f9e7c3}
+.dm-pulse{display:flex;align-items:center;justify-content:space-between;background:#e0c78b38;border-block:1px solid #bd9f6799;margin:14px 0 0;padding:12px 10px}
+.dm-pulse span{text-align:center;flex:1;font-size:14px;letter-spacing:.07em;color:#694427}
+.dm-pulse span+span{border-left:1px solid #b699666b}
+.dm-pulse strong{font:600 20px/1.6 Georgia;color:#314f42;display:block}
+.dm-page .dm-pulse small{display:block;letter-spacing:0;color:#694427;font-size:13px}

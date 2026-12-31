@@ -1,0 +1,18 @@
+.dm-page .rg-atlas {
+  position:relative;
+  height:222px;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #95693377;
+  border-radius:3px;
+  background:repeating-linear-gradient(9deg,#ac763305 0px 2px,transparent 2px 5px),#d7bf8444;
+}
+.rg-atlas svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.rg-atlas span,.rg-atlas b{position:absolute;width:max-content;transform:translate(-50%,-50%);white-space:nowrap}
+.rg-atlas b{left:45%;top:51%;padding:3px 8px;color:#fff6d3;background:#913f28;border:2px double #f9e4b1}
+.dm-page .rg-atlas button{padding:4px 6px;min-width:0;font-size:14px;white-space:nowrap}
+.domains .rg-atlas button:not(.selected):not(:hover){background:#f8e8be}
+.domains .rg-atlas button.selected{background:#304f47;color:#fff1ce}
+@media(max-width:960px){
+  :root #folio.domains .dm-page .rg-atlas span button:not(.cross){font-size:clamp(13px,1.75vw,16px)}
+}

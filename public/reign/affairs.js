@@ -77,6 +77,7 @@
     const o=plan(s,c).find(v=>v.id===id&&!v.disabled);
     if(!o)return false;
     apply(s,o.effect);
+    if(s.domains&&s.justice)ReignJustice.record(s,subjects[c.kind][0],who,o.title,-(o.effect.money||0),-(o.effect.grain||0));
     if(id==='probe'){c.evidence=true;log('东市原契及证言已收齐。牙人改过租银数目，官印仍在。');return true}
     if(id==='report')s.reply=s.turn+12;
     if(id==='haul'||id==='divide'){s.cut=0;ReignWater.refresh(s)}
@@ -104,6 +105,7 @@
       if(s.turn<c.deadline)continue;
       s.petitions.splice(s.petitions.indexOf(c),1);
       s.missed++;s.trust-=6;s.order-=6;s.merit-=10;
+      if(s.domains&&s.justice)ReignJustice.record(s,subjects[c.kind][0],posts[s.officer],'逾期未结');
       if(['raid','winter'].includes(c.kind))s.defense-=10;
       log(subjects[c.kind][0]+'逾期，民心、治安各减 6，朝廷任务减 10。');
     }
