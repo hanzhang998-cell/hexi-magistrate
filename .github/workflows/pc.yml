@@ -1,0 +1,35 @@
+name: PC offline checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, dev/hexi-pc]
+    paths:
+      - '.github/workflows/pc.yml'
+      - 'desktop/**'
+      - 'public/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test driver
+        run: npm install --ignore-scripts --no-save --no-package-lock playwright@1.62.1
+      - name: Check, extract and play the Windows build
+        shell: pwsh
+        run: ./scripts/test-windows.ps1
