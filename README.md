@@ -2,7 +2,21 @@
 
 **换电脑继续开发请先读 [接手指南](CONTINUE.md)**，再看[画风与素材索引](docs/河西守令/README.md)和[玩法决策与开发计划](docs/河西守令/开发计划.md)。当前美术基准是 E2 淡墨街巷，旧版写实沙盘独立保留。
 
-## 当前试玩 · PC 全程版
+## PC 试玩 · 1.2.0-rc.1
+
+[Windows x64](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiMagistrate-Windows-x64.zip) · [Linux x64](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiMagistrate-Linux-x64.zip) · [浏览器试玩包](docs/pc/hexi-pc.zip) · [试玩指南](public/reign/README.md) · [测试与改动](docs/河西守令/PC发行验收.md)
+
+解压整个文件夹。Windows 打开 `HexiMagistrate.exe`，Linux 运行 `HexiMagistrate`。想直接用浏览器玩，可以[下载任职单文件](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiMagistrate.html)或[自由营造](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiCounty.html)。两个桌面包未签名。
+
+- **首任县令**　选「河西小邑 → 寒门 → 常制 → 执印赴任」。左上点「首年指引」，先拨款修东渠，再用「下一事」等到完工分水。
+- **从残村筑城**　选「百废待兴」，先勘图再赴任。按 F 查城防，L 查地契，H 查户与宅，G 管六曹。升任知州后可在「州郡朝局 → 余银支用」设留底。
+- **只想造城**　打开浏览器包的 `河西守令-县城与郊野.html`。自由营造图册与任职存档分开保存。
+
+|岁暮长街|首年指引|
+|---|---|
+|![岁暮长街](docs/pc/岁暮长街.png)|![首年指引](docs/pc/首年指引.png)|
+
+## 前版记录 · PC 全程版
 
 [下载单机试玩包](docs/domains/hexi-domains.zip) · [试玩指南](public/reign/README.md) · [全程验收](docs/河西守令/全程验收.md) · [执行计划](docs/河西守令/全项目执行计划.md) · [桌面构建和发行检查](desktop/发行检查.md)
 
@@ -12,7 +26,7 @@
 |---|---|
 |![岁暮长街](docs/domains/岁暮长街.png)|![六曹会办](docs/domains/六曹会办.png)|
 
-两份 x64 桌面候选包可从本仓库另行构建。Linux 已验证离线读写和异常恢复，Windows 原生运行与正式发行仍待验证。
+本节保留初版六曹试玩。新版的 Windows、Linux 实测与兼容性见[桌面复测](docs/河西守令/桌面复测.md)。
 
 ## PC 地契与民生
 
