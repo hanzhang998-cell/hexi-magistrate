@@ -4,12 +4,14 @@ const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
 const hundred=process.argv.includes('--century'),earmark=process.argv.includes('--surplus');
 const stories=hundred?['town']:Object.keys(Reign.stories);
+const social=process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 let months=0;
 for(const scenario of stories){
   const g=start(scenario,'scholar',sites[scenario]),s=g.s;
   const act=(t,id)=>assert(g.act(t,id),[scenario,s.year,s.day,t,JSON.stringify(id)].join(' '));
   const build=(tool,x,z)=>act('build',[g.model.plan(tool,x,z)]);
+  if(social)act('society','open');
   act('office','civil');
   build('house',-40,10);build('house',-36,10);
   build('farm',-46,16);build('farm',-40,16);build('farm',-46,10);
@@ -37,6 +39,10 @@ for(const scenario of stories){
     if(s.money>=100&&s.grain>=80&&!s.drought)act('watershed','bank');
     if(s.money>300&&s.grain>160&&s.border.cash<42&&s.border.grain<=180)g.act('border','supply');
     for(let m=1;m<=12;m++){
+      if(social&&s.society.crisis){
+        const offer=ReignSociety.choices(s).find(o=>!o.disabled&&(o.id!=='grain'||s.grain>100));
+        if(offer)act('society',offer.command);
+      }
       if(hundred){
         for(const [id,r] of Object.entries(s.watershed.regions))if(r.request)act('watershed','hear:'+id);
         if(s.order<75)g.act('office','patrol');
@@ -78,6 +84,15 @@ for(const scenario of stories){
     assert.equal(b.entries.length,12);
     assert(b.homes>0&&b.guard>0&&b.entries.every(x=>x.balance>=b.floor));
     console.log('余银政策实拨',b.homes,'两恤农，',b.guard,'两补饷');
+  }
+  if(social){
+    const d=s.society,k=d.kin;
+    assert.equal(d.months,n*12);assert.equal(d.years.length,n);assert.equal(d.history.length,24);
+    assert.equal(k.population,k.initial+k.births+k.marriages+(k.guardians||0)-k.deaths);
+    assert.equal(k.population,k.rows.reduce((a,h)=>a+h.people.filter(p=>!p.died).length,0));
+    assert(k.marriages&&k.births&&k.successions&&k.deaths&&k.decisions);
+    assert(s.families.every(f=>f.money>=0&&f.grain>=0));
+    console.log('世情',scenario,'田籍人口',k.population,'婚、生、殁、承业、自择',k.marriages,k.births,k.deaths,k.successions,k.decisions,'争讼',d.serial,'民变',d.riots,'盗案',d.crimes);
   }
   const copy=load(g.file());
   assert.deepEqual(copy.s,s);

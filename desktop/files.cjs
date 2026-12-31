@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
-const pattern=/^hexi\.reign\.v1\.(?:(?:borough|city|civic|domains)\.)?(?:auto|[123]|month[01]|year|invite)$/;
+const pattern=/^hexi\.reign\.v1\.(?:(?:borough|city|civic|domains|society)\.)?(?:auto|[123]|month[01]|year|invite)$/;
 const limit=16*1024*1024;
 // 保留旧版命令。这里检查格式、时间顺序和长度，是否可执行须由游戏重演。
 function valid(raw){

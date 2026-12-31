@@ -295,7 +295,8 @@
     if(sold<demand)m.unfed++;
     const target=clamp(1.64+(1-m.stock/(s.homes*.68))*1.21+
       (s.drought?.22:0)+(monopoly(s)?(inspected(s)?.09:.19):0)+(m.stock<demand*6?.56:0),.93,3.89);
-    s.price=round(.83*s.price+.17*target);
+    const goal=s.society?SocietyTrade.price(s,target):target;
+    s.price=round(.83*s.price+.17*goal);
   }
 
   function spend(s,money,grain=0) {

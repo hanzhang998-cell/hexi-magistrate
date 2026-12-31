@@ -103,6 +103,9 @@
             ReignRegions.distribute(s,log);
             settle(before,'余银支用');
           }
+          if(s.society){
+            ReignSociety.endDay(s,log,(before,label)=>settle(before,label));
+          }
           if(s.tenure&&(renovated||s.day%30===0))ReignCivic.sync(s,model,ground);
         }
       }
@@ -175,7 +178,9 @@
       if(typeof subject!=='string'||s.ending||s.review&&subject!=='career'||s.domains&&ReignDomains.locked(s)&&subject!=='border')return false;
       const b=balance(),rank=s.rank,review=!!s.review;
       let label;
-      if(subject==='domains'||s.domains&&Object.hasOwn(ReignDomains.names,subject)){
+      if(subject==='society'){
+        if(!s.domains||!root.ReignSociety||!(label=ReignSociety.act(s,id,log)))return false;
+      }else if(subject==='domains'||s.domains&&Object.hasOwn(ReignDomains.names,subject)){
         if(!root.ReignDomains||!(label=ReignDomains.action(s,subject,id,model,ground,log)))return false;
       }else if(['civic','employment','education','land'].includes(subject)){
         if(!(label=ReignCivic.action(s,model,ground,subject,id,log)))return false;

@@ -3,6 +3,7 @@ require('../public/county/build.js');
 require('../public/county/frontier-map.js');
 for(const id of ['water','economy','career','affairs','city','frontier','households','private-works',
   'borough','tenure','employment','education','civic','villages','watershed','industry','justice','regions','border',
+  'society-kin','society-trade','society-court','society',
   'domains','reign','history'])require('../public/reign/'+id+'.js');
 const terrain=require('./city-terrain.cjs')();
 const start=(scenario='town',origin='scholar',site=null,mode='normal')=>Reign.campaign(scenario,origin,terrain.kind,site,mode);

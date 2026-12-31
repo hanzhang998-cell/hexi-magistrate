@@ -2,6 +2,7 @@
 // 对比同一地形、出身与办事顺序的三个难度。只用游戏政令，不补钱粮或改日期。
 const {start,load}=require('../scripts/domain-engine.cjs');
 const assert=require('node:assert/strict');
+const social=process.argv.includes('--society');
 const sites={new:{site:1,seed:9351},ruins:{site:0,seed:1731}};
 const modes=['gentle','normal','hard'];
 const summary=modes.map(()=>({scores:[],grain:Infinity,money:Infinity,passed:0}));
@@ -11,6 +12,7 @@ for(const scenario of Object.keys(Reign.stories)){
     for(const [i,mode] of modes.entries()){
       const result=summary[i];
       const g=start(scenario,origin,sites[scenario],mode),s=g.s;
+      if(social)assert(g.act('society','open'));
       const allow=ReignDomains.difficulty[mode];
       const baseline=[s.money-allow.money,s.grain-allow.grain,s.privateMoney,s.trust,s.order,s.defense,s.homes];
       if(last)assert.deepEqual(baseline,last);
@@ -29,6 +31,12 @@ for(const scenario of Object.keys(Reign.stories)){
         assert(s.money>=0&&s.grain>=0&&s.privateMoney>=0);
         result.money=Math.min(result.money,s.money);
         result.grain=Math.min(result.grain,s.grain);
+      }
+      if(social){
+        assert.equal(s.society.months,12);
+        assert.equal(s.society.years.length,1);
+        assert(s.society.kin.decisions>0);
+        assert(s.society.trade.gap>=0&&s.society.trade.gap<=100);
       }
       assert.equal(s.domains.reports.length,12);
       assert.equal(s.domains.mode,mode);

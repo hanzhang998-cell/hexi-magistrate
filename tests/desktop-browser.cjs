@@ -103,6 +103,16 @@ async function crash(){
     await boot(first);
     await p.reload();await ready();await fullscreen();
     assert(!fs.existsSync(file));
+    const trial=path.join(path.dirname(file),'hexi.reign.v1.society.auto.json');
+    await btn('social');await btn('social:0');
+    await p.click('[data-d-act="resolve:1:1:grain"]');
+    const saved=fs.readFileSync(trial,'utf8');
+    assert.deepEqual(JSON.parse(saved).journal.at(-1),[30,'society','resolve:1:1:grain']);
+    assert(!fs.existsSync(file),'试玩覆盖了正式档');
+    await p.reload();await ready();
+    await btn('social');await btn('social:resume');await p.keyboard.press('j');
+    await p.waitForSelector('.sc-book');assert.equal(await p.locator('.sc-petition').count(),0);
+    await p.reload();await ready();
     await btn('start');assert.equal(await money(),'1280');
     await p.keyboard.press('g');await tab('industry');
     await p.click('[data-d-act="order:wheat"]');assert.equal(await money(),'1279');
@@ -113,6 +123,9 @@ async function crash(){
       throw Error('首日政令未写入桌面用户档');
     }
     assert.equal(data().journal.at(-1)[2],'order:wheat');
+    assert.equal(fs.readFileSync(trial,'utf8'),saved);
+    assert.deepEqual(data().journal[3],[0,'society','open']);
+    console.log('柳湾分粮、试局落盘与正式档隔离通过。');
     const original=raw();
     await stop();cleanup(path.dirname(first));
     assert.equal(raw(),original,'清理旧目录后存档发生变化');

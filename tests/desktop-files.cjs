@@ -9,7 +9,7 @@ const put=(suffix,value)=>fs.writeFileSync(target+suffix,value);
 try{
   const a=storage(dir);
   const source=[];
-  for(const project of ['city/示例存档','frontier/城防存档','households/街坊存档','civic/民生存档','domains/六曹存档']){
+  for(const project of ['city/示例存档','frontier/城防存档','households/街坊存档','civic/民生存档','domains/六曹存档','simulation/世情存档']){
     const d=path.resolve(__dirname,'../docs',project);
     for(const file of fs.readdirSync(d).filter(k=>k.endsWith('.json')).sort()){
       const sample=fs.readFileSync(path.join(d,file),'utf8');
@@ -18,7 +18,7 @@ try{
     }
   }
   assert(source.length>=19);
-  for(const prefix of ['','city.','borough.','civic.','domains.']){
+  for(const prefix of ['','city.','borough.','civic.','domains.','society.']){
     for(const name of ['auto','1','2','3','month0','month1','year','invite']){
       const key='hexi.reign.v1.'+prefix+name;
       assert(a.write(key,source[0]));assert.equal(a.read(key),source[0]);
@@ -73,5 +73,5 @@ try{
   fs.rmdirSync(target+'.part');
   assert.equal(a.read(slot),prev);
   assert(a.write(slot,saved));assert.equal(raw('.bak'),prev);
-  console.log('桌面存档通过。实测 '+source.length+' 份历史样档、40 个槽位、中文路径、截断、临时写入、原件保留及落盘受阻。');
+  console.log('桌面存档通过。实测 '+source.length+' 份历史样档、48 个槽位、中文路径、截断、临时写入、原件保留及落盘受阻。');
 }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:200})}

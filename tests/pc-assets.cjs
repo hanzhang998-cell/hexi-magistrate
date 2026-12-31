@@ -24,6 +24,7 @@ if(process.argv.includes('--dist')){
     const html=read(path.join(__dirname,'../dist',name+'.html'));
     assert(html.includes(license)&&!/<script\s+src=|<link rel="stylesheet"/.test(html));
     assert.equal(html.includes('ReignDomainSamples'),name==='河西守令');
+    assert.equal(html.includes('ReignSocietySamples'),name==='河西守令');
   }
   console.log('双入口已内嵌资源及许可。');
 }

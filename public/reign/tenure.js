@@ -105,6 +105,10 @@
     const street=Math.abs(x)<=4||Math.abs(z)<=4;
     return prices[kind]+(local?1:0)+(street?1:0)+(local&&s.homes>=480?1:0);
   }
+  // 田户承业沿用原户号。地界底册与历次过契仍存原签名，查契和新领款才读在任户主。
+  function holder(s,id,registered){
+    return id&&s.society?.kin?.rows[id-1]?s.families[id-1].name:registered;
+  }
   function cell(s,x,z){
     const b=bindings.get(s);
     if(!b||!inside(x,z))return null;
@@ -114,11 +118,34 @@
     const building=ring&&(ring==='inner'?line(x,z,13,11):line(x,z,23,19));
     const reason=p.private?'民产须先议价收购':tool?'已有营造物':ground?'原有地物不可直接征占':
       building?'城防施工中':kind==='army'&&s.rank<1?'征用军田须知州职权':'';
-    return {x,z,kind,name:kinds[kind],owner:p.owner,id:p.id,price:price(s,kind,x,z),
+    return {x,z,kind,name:kinds[kind],owner:holder(s,p.id,p.owner),id:p.id,price:price(s,kind,x,z),
       free:common(kind)&&!reason,blocked:!!reason,reason,ground,tool,private:!!p.private,company:p.company||''};
   }
   function history(s,x,z){
-    return s.tenure?.history.filter(r=>r.x===x&&r.z===z)||[];
+    const deeds=s.tenure?.history.filter(r=>r.x===x&&r.z===z)||[];
+    const k=s.society?.kin;
+    if(!k?.successions)return deeds;
+    // 只在该户持有本格的日期段内插入交割。月末承业晚于同日落笔，不把旧业追到征地以后。
+    const list=[],initial=deeds[0]||cell(s,x,z);
+    // 大灾之年的首日是二年正月初一，政令仍从第 1 日编号。
+    const offset=s.turn-((s.year-1)*360+s.day);
+    let id=initial?.id,kind=initial?.before||initial?.kind,since=0;
+    function append(until){
+      const h=k.rows[id-1];
+      if(!h)return;
+      for(const item of h.inheritance){
+        const turn=item.n*30+offset;
+        if(turn<since||turn>=until)continue;
+        list.push({year:Math.ceil(item.n/12),day:((item.n-1)%12+1)*30,turn,x,z,
+          action:'承业',method:'inherit',from:h.people[item.from-1].name,to:h.people[item.to-1].name,
+          before:kind,after:kind,id,toId:id,amount:0,company:0});
+      }
+    }
+    for(const deed of deeds){
+      append(deed.turn);list.push(deed);
+      id=deed.toId;kind=deed.after;since=deed.turn;
+    }
+    append(Infinity);return list;
   }
   function transfer(s,c,next,action,method,amount=0,extra={}){
     s.tenure.plots[key(c.x,c.z)]=next;
@@ -126,7 +153,8 @@
       before:c.kind,after:next.kind,id:c.id,toId:next.id,amount,company:0,...extra});
   }
   function received(s,id,owner){
-    return s.tenure?.receipts.reduce((n,r)=>n+(r.id===id&&(id||r.owner===owner)?r.amount:0),0)||0;
+    const byName=!id||owner!==undefined&&s.society?.kin?.rows[id-1];
+    return s.tenure?.receipts.reduce((n,r)=>n+(r.id===id&&(!byName||r.owner===owner)?r.amount:0),0)||0;
   }
   function pay(s,owner,id,amount,action,company=false){
     if(!amount)return;
@@ -277,7 +305,7 @@
   }
   function split(s,lot,cost){
     const id=lot.holderId||0,amount=id?Math.floor(cost*3/10):0;
-    return {owner:lot.holder||lot.owner,id,amount,company:cost-amount};
+    return {owner:holder(s,id,lot.holder||lot.owner),id,amount,company:cost-amount};
   }
   function buy(s,lot,cost,log=noop){
     if(!s.tenure||s.review||s.ending||!s.privateWorks.lots.includes(lot)||

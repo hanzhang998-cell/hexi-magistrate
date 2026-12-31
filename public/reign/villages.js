@@ -130,6 +130,15 @@
     const a=site(items);
     v.site=a?{x:a.x,z:a.z,tool:a.tool,w:a.w,d:a.d}:null;
   }
+  // 副劳与学童共用世情簿的户内分工。旧档开册前仍按原三口登记办理。
+  function duties(s,r){
+    const h=s.society?.kin?.rows[r.id-1];
+    if(!h)return {};
+    const p=h.people[h.pupil-1],n=(s.year-1)*12+Math.ceil(s.day/30);
+    const same=h.pupil===h.helper;
+    return {missing:!h.helper,occupied:same&&!!r.school,
+      reason:!p||p.died||same&&r.lost?'暂无在籍学童':n-p.born<72?'尚未满六岁':same&&r.work?'此人正在出工':''};
+  }
   function lesson(s,r,id){
     const v=s.villages,night=v.schools.find(p=>p.id===id);
     const length=v.routes[r.home]?.[id]??999;
@@ -138,10 +147,10 @@
     const cost=fee+lost-aid;
     const active=!night||v.schools.filter(p=>p.tool===night.tool).indexOf(night)<
       (s.market.services?.byKind?.[night.tool]||0);
-    const reason=!v.homes[id]&&!night?'无此学堂':id==='camp'?'新庄暂未设塾':
+    const reason=duties(s,r).reason||(!v.homes[id]&&!night?'无此学堂':id==='camp'?'新庄暂未设塾':
       !active?'学堂待拨款':r.learned?'已结业':length>96?'通学过远或路断':
       !r.school&&v.rows.filter(p=>p.school===id).length>=(night?4:6)?'学额已满':
-      Math.round(s.families[r.id-1].money*100)<cost?'家计不足':aid>v.reserve+s.money*100?'学费减免待拨':'';
+      Math.round(s.families[r.id-1].money*100)<cost?'家计不足':aid>v.reserve+s.money*100?'学费减免待拨':'');
     return {cost,fee,lost,aid,length,reason,name:night?.name||v.homes[id]?.name+'私塾'};
   }
   function daily(s,model,ground,log=noop){
@@ -203,6 +212,7 @@
     }else{
       if(!r||id!==[a,r.id,...(to?[to]:[])].join(':'))return false;
       const f=s.families[r.id-1];
+      const duty=duties(s,r);
       if(a==='move'){
         if(!Object.hasOwn(v.homes,to)||r.home===to||r.displaced||s.money<2)return false;
         if(to!==r.native&&v.rows.filter(h=>h.home===to&&h.native!==to).length>=12)return false;
@@ -215,12 +225,12 @@
         r.school=place;text='为'+r.child+'报名'+lesson(s,r,place).name;
       }else if(to)return false;
       else if(a==='quit'&&r.school){r.school='';text='退学，保留已修课业'}
-      else if(a==='hire'&&!r.work&&!r.lost&&v.routes[r.home].city<=140&&
+      else if(a==='hire'&&!duty.missing&&!duty.occupied&&!r.work&&!r.lost&&v.routes[r.home].city<=140&&
         v.rows.filter(h=>h.work).length<12+s.buildings.shop*2){
         r.work=true;text='副劳力签下县市短工'
       }else if(a==='resign'&&r.work){r.work=false;text='解除县市短工'}
       else if(a==='leave'&&r.work){r.leave=!r.leave;text=r.leave?'收获月返家帮农':'收获月照常做工'}
-      else if(a==='care'&&!r.lost){r.care=!r.care;text=r.care?'副劳力留家照护':'恢复原分工'}
+      else if(a==='care'&&!duty.missing&&!r.lost){r.care=!r.care;text=r.care?'副劳力留家照护':'恢复原分工'}
       else if(a==='reclaim'&&r.fallow&&r.home===r.native&&!r.displaced&&s.money>=6&&s.grain>=2){
         s.money-=6;s.grain-=2;r.fallow=false;text='支银 6 两、种粮 2 石复耕'
       }else return false;
@@ -263,10 +273,11 @@
       text('口分田一份，另有附田 '+r.extra+' 格。'+(r.debt?'赈贷欠粮 '+r.debt+' 石。':'')+
         (r.fallow?'返乡后可申领种粮。':'地力和人手逐日计入收成。'))+
       (r.fallow?line(op('reclaim','复耕 · 银 6 粮 2',r.home!==r.native||r.displaced||s.money<6||s.grain<2)):''));
-    const labour=card(r.helper+' · '+(r.lost?'因疫故去':r.care?'家中照护':r.work?'县市短工':'协助务农'),
+    const duty=duties(s,r);
+    const labour=card(r.helper+' · '+(r.lost?'因疫故去':duty.missing?'暂无副劳力':r.care?'家中照护':r.work?'县市短工':'协助务农'),
       text('到县市 '+(dist>140?'路远难达':dist+' 步')+'。上旬工钱 '+(r.wage/100).toFixed(2)+' 两。'+
         (r.work?'五、九月若不告假，收获月生长减约两成。':'签短工后每旬可多领工钱，路远则扣脚费。'))+
-      (r.lost?'':line(op(r.work?'resign':'hire',r.work?'解除短工':'签短工',!r.work&&(dist>140||v.rows.filter(h=>h.work).length>=12+s.buildings.shop*2))+
+      (r.lost||duty.missing?'':line(op(r.work?'resign':'hire',r.work?'解除短工':'签短工',!r.work&&(duty.occupied||dist>140||v.rows.filter(h=>h.work).length>=12+s.buildings.shop*2))+
         (r.work?op('leave',r.leave?'改为全年出工':'准农忙假'):'')+op('care',r.care?'结束照护':'留家照护')))+
       text('照护能缩短病程，期间暂停出工。'+(r.leave?'现按农忙假办理。':'')));
     const school=(id)=>{

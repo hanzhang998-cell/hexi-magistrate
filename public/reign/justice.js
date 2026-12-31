@@ -25,6 +25,7 @@
   const seals={draft:'拟稿',live:'施行',paused:'暂停',closed:'期满',void:'废止'};
   const verdicts={open:'待查',assigned:'交办',innocent:'驳回',guilty:'坐实',referred:'上呈',sealed:'结卷'};
   const leads={
+    theft:['库银失窃','交接时库银短少，押运脚夫被指监守自盗。','夜值见脚夫折返库门，手提裹布。','封识与脚夫家中起获的银锭相符。',true],
     lease:['东市重租','店户持半契报称牙人擅改租银。','铺保称新价已议定。','官存旧契墨迹早于增租，补写笔迹不合。',true],
     loss:['工役短发','领工报称批银足数，坊民却未领足工钱。','经办家人作保，称点验无误。','库单、领讫和工名册查出短款。',true],
     private:['家行承运','驼队领有家帖，疑有低价私购。','同行指称货价远低于官定底价。','官定底价与出栈单相符，无短价。',false],
@@ -39,7 +40,7 @@
   const title=c=>leads[c.kind][0];
   const mood=(s,key,n)=>{s[key]=Math.max(0,Math.min(100,s[key]+n))};
   const trace=(s,c,text)=>c.history.push({...stamp(s),text});
-  const district=(j,c)=>c.kind==='loss'?j.orders[c.clue.order-1].area:'market';
+  const district=(j,c)=>c.kind==='loss'?j.orders[c.clue.order-1].area:c.kind==='theft'?c.clue.area:'market';
   const open=c=>c.status==='open';
   const ruled=c=>c.status==='guilty'||c.status==='innocent';
   function file(s,kind,rank=0,clue={}){
@@ -191,6 +192,7 @@
   function inspect(s,c){
     if(c.inspected)return;
     c.inspected=true;
+    if(c.kind==='theft')c.amount=c.clue.silver;
     if(c.kind==='loss'){
       const d=s.justice.orders[c.clue.order-1];
       c.amount=0;
@@ -388,6 +390,7 @@
       }
       if(ruledHere&&c.inspected&&!c.appeal&&c.verdicts.at(-1).guilty!==leads[c.kind][4])
         actions+=cmd('reopen','凭物证复核');
+      if(c.status==='guilty'&&c.inspected&&c.kind==='theft')actions+=cmd('recover','追缴入库',c.amount<=c.collected);
       if(c.status==='guilty'&&c.inspected&&c.kind==='loss')actions+=cmd('recover','追缴入库',c.amount<=c.collected)+
         cmd('rebuke','训诫',c.punished)+cmd('impeach','免职上报',c.punished);
     }
@@ -422,5 +425,13 @@
     return row(Object.entries(tabs).map(([k,label])=>ui.pick('tab',k,label,k===tab)).join('')+summary(s))+
       ({staff:officers,edict:edicts,cases,records})[tab](s,v,ui);
   }
-  root.ReignJustice={init,daily,sync,act,render,summary,record};
+  function theft(s,silver,origin){
+    // 暂无对应辖区的村坊，只能由全县授权者接办。
+    const place=origin.name,area=origin.key==='willow'?'village':'all';
+    const c=file(s,'theft',0,{silver,place,area});
+    trace(s,c,place+'转运短银 '+silver+' 两。交办范围为'+(areas[area]||'全县')+'。须勘验并定案才能追缴。');
+    s.justice.balance-=silver;
+    return c.id;
+  }
+  root.ReignJustice={theft,personnel:people.map(([name,source,bio,path,,,rank])=>({name,source,bio,path,rank})),init,daily,sync,act,render,summary,record};
 })(globalThis);

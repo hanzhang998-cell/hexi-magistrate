@@ -1,0 +1,35 @@
+/* 世情簿沿用纸页尺寸，在桌面窄窗口内允许长册向下滚动。 */
+.sc-book{overflow-wrap:anywhere}
+.sc-nav,.sc-panel,.sc-factors{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.sc-nav{margin:0 0 11px;border-bottom:1px solid #ad895660;padding:2px 0 10px}
+.sc-nav small,.sc-panel small{font:13px/1.5 system-ui,sans-serif;color:#654b30}
+.sc-panel{background:linear-gradient(100deg,#ebe0bd,#ede3c958),#e8d8ad;border-block:1px solid #ad895688;gap:0;padding:13px 0;margin-bottom:12px}
+.sc-panel>div{flex:1;min-width:125px;padding:0 15px;border-right:1px solid #ad89566b}
+.sc-panel>div:last-child{border:0}
+.sc-panel span{font:bold 15px/1.5 var(--kai);letter-spacing:.12em}
+.sc-panel strong{display:block;font:700 23px/1.5 var(--kai);color:#26544a}
+.sc-panel strong.dm-warn{color:#9b422b}
+.sc-books,.sc-opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.sc-books button{text-align:left;box-shadow:inset 3px 0 #957342}
+.sc-books span,.sc-books b{display:block;line-height:1.6}
+.sc-books span{font:14px/1.6 system-ui,sans-serif;font-weight:400}
+.sc-books b{font-size:18px}
+.sc-factors{gap:5px;margin-bottom:9px}
+.sc-factors span{background:#dac19052;padding:3px 9px;font:14px/1.6 var(--kai)}
+.sc-factors b,.sc-curve b{color:#983723}
+.sc-curve{margin-top:12px;font:14px/1.4 var(--kai)}
+.sc-curve em{font-style:normal;color:#286258;font-weight:bold}
+.sc-curve svg{display:block;width:100%;max-height:112px;margin-top:6px}
+.sc-petition{border-left:4px solid #9b422b;background:#edcd9963;margin-bottom:10px}
+.sc-opts{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sc-opts button{width:100%}
+.sc-event{display:grid;grid-template-columns:120px 90px 1fr;gap:10px;line-height:1.65;padding:8px 5px;border-bottom:1px solid #b091604a;font-size:15px}
+.sc-event time{color:#73442d}
+.sc-event b{color:#28493f}
+.domains .dm-tabs button[data-d-tab=society]:not(.selected):not(:hover){color:#953b29}
+@media(max-width:1160px){
+ .domains .dm-tabs button{padding-inline:4px}
+ .sc-opts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .sc-panel>div{padding:0 9px}
+ .sc-panel strong{font-size:20px}
+}

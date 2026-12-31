@@ -2,12 +2,12 @@
 // 页签和选中行只留在本地视图中。政令和时钟走与地图相同的入口。
 function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,dispatch,task,notice}){
   const {names,ids,unit,difficulty,locked}=ReignDomains;
-  const pages={overview:'总览',...names,report:'月报',guide:'指引',settings:'设置'};
+  const pages={overview:'总览',...names,society:'世情',report:'月报',guide:'指引',settings:'设置'};
   const seals=['户','水','市','法','州','兵'];
   let tab='overview',views={},current,receipt='';
   const esc=text=>String(text??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k]);
   const button=(attr,label,disabled=false,title='',cl='')=>'<button '+attr+' class="'+cl+'" title="'+esc(title)+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>';
-  const jump=(to,label)=>button('data-d-tab="'+to+'"',label);
+  const jump=(to,label,house)=>button('data-d-tab="'+to+'"'+(house?' data-house="'+Number(house)+'"':''),label);
   const link=(to,label)=>button('data-d-link="'+to+'"',label);
   const ui={esc,jump,
     act:(id,label,disabled,title)=>button('data-d-act="'+esc(id)+'"',label,disabled,title),
@@ -30,7 +30,7 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     const urgent=id==='log'?desc:id==='desk'?title+' · 请至书案':title+' · '+desc;
     return '<div class="dm-landscape">'+ReignSeason.scroll(season)+'<div><small>'+difficulty[d.mode].name+'　·　'+ReignCareer.titles[s.rank]+'</small><h3>河西'+seasons[season]+'</h3><p>'+esc(urgent)+'</p></div></div>'+
       '<div class="dm-row dm-order"><strong>呈报次序</strong>'+Object.entries({all:'常例',land:'营建',office:'政务',guard:'边防'}).map(([id,label])=>button('data-d-focus="'+id+'"',label,d.focus===id,'',d.focus===id?'selected':'')).join('')+
-      '<span class="dm-fill"></span>'+link('desk','批阅书案')+link('civic','查民生册')+'</div>'+
+      '<span class="dm-fill"></span>'+jump('society',s.society?.crisis?'世情 · '+ReignSociety.stage(s):'世情簿')+link('desk','批阅书案')+link('civic','查民生册')+'</div>'+
       '<div class="dm-grid dm-depts">'+orders[d.focus].map(id=>'<button data-d-tab="'+id+'"><i>'+seals[ids.indexOf(id)]+'</i><span><strong>'+names[id]+'</strong><small>'+esc(unit(id).summary(s))+'</small></span><em>›</em></button>').join('')+'</div>'+pulse(s);
   }
   function reports(s){
@@ -40,7 +40,7 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     const value=(n,i)=>{const diff=n-d.start[i];return (diff>0?'+':'')+diff};
     return '<div class="dm-row">'+ui.pick('mode','monthly','月末存量',v.mode!=='orders')+ui.pick('mode','orders','经办簿',v.mode==='orders')+link('ledger','公私账簿')+link('record','任职实录')+link('economy','市易调粮')+'</div>'+
       '<p>自开册起净变动　库银 <b>'+value(s.money,0)+'</b> 两　官粮 <b>'+value(s.grain,1)+'</b> 石　私银 <b>'+value(s.privateMoney,2)+'</b> 两</p>'+
-      (v.mode==='orders'?rows.length?table(['日期','分册','经办事项'],rows.map(a=>[Reign.date(a.y,a.t),names[a.k],a.label])):'<p>六曹经办簿尚无政令。</p>':
+      (v.mode==='orders'?rows.length?table(['日期','分册','经办事项'],rows.map(a=>[Reign.date(a.y,a.t),a.k==='society'?'世情':names[a.k],a.label])):'<p>六曹经办簿尚无政令。</p>':
         list.length?table(['年月','库银','官粮','私银','户数','在岗','学成','民心','守备','灌户'],list.map(a=>[a.year+'年'+a.month+'月',a.money,a.grain,a.private,a.homes,a.jobs,a.school,a.trust,a.guard,a.water])):'<p>推进到月末后会在此留存全县近两年的月报。</p>');
   }
   function guide(s){
@@ -76,7 +76,7 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
       setting('motion','动态效果','静景会停下行人、落雪、沙尘和飞行动画。',{on:'随四时',off:'静景'})+
       setting('sound','操作音效','翻卷、盖印和时令变化各有不同声响。',{off:'关闭',soft:'轻声',on:'正常'})+
       setting('scene','四季设色','保留地物和运货标记，可选择全年使用原色。',{on:'春夏秋冬',off:'原色'})+
-      '</div><p>拖动画面平移，右键旋转，滚轮缩放。G 六曹　L 民生　H 户籍　F 城防　M 舆图　空格暂停　Esc 合卷。</p><p>书册里可导入、导出存档。难度在赴任前选择，影响钱粮、应灾消耗和预警提前量。</p>'+link('archive','存档与备份');
+      '</div><p>拖动画面平移，右键旋转，滚轮缩放。G 六曹　J 世情　L 民生　H 户籍　F 城防　M 舆图　空格暂停　Esc 合卷。</p><p>书册里可导入、导出存档。难度在赴任前选择，影响钱粮、应灾消耗和预警提前量。</p>'+link('archive','存档与备份');
   }
   function open(to=tab,keep=false){
     const g=game();
@@ -96,7 +96,7 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     pause();endBuild();
     views[tab]??={};
     if(tab==='report'&&!keep)views.report.mode='monthly';
-    const html=tab==='overview'?overview(s):tab==='report'?reports(s):tab==='guide'?guide(s):tab==='settings'?options():unit(tab).render(s,views[tab],ui,model,ground);
+    const html=tab==='overview'?overview(s):tab==='report'?reports(s):tab==='guide'?guide(s):tab==='settings'?options():tab==='society'?societyPage(s,views.society,ui):unit(tab).render(s,views[tab],ui,model,ground);
     const head='<div class="dm-head"><strong>六曹会办</strong><span>'+Reign.date(s.year,s.day)+'</span><span>库银 <b>'+s.money+'</b> 两</span><span>官粮 <b>'+s.grain+'</b> 石</span><span class="dm-fill"></span>'+
       (command?'<b>军阵待令</b>':[1,10,30].map(n=>button('data-d-step="'+n+'"',n===1?'过一日':'推进 '+n+' 天',false,'遇急事停下',n===30?'dm-red':'')).join(''))+'</div>';
     const nav='<div class="dm-tabs">'+Object.entries(pages).map(([k,title])=>button('data-d-tab="'+k+'"',title,command&&k!=='border','',tab===k?'selected':'')).join('')+'</div>';
@@ -115,11 +115,12 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     const ok=change(module,id);
     receipt=!ok?'未能执行。请核对职权、钱粮和当前日期。':last!==s.log.at(-1)?s.log.at(-1).text:'已办理。';
     if(ok)ReignSeason.tone('seal');
+    if(ok&&module==='society'&&id==='open')views.society={};
     open(tab,true);
   }
   folio.addEventListener('change',e=>{
     const k=e.target.dataset.dSelect;
-    if(k&&folio.classList.contains('domains')){views[tab][k]=e.target.value;open(tab,true)}
+    if(k&&folio.classList.contains('domains')){(tab==='society'?societyView(views[tab]):views[tab])[k]=e.target.value;open(tab,true)}
   });
   folio.addEventListener('click',e=>{
     const el=e.target.closest('button');
@@ -128,11 +129,20 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     if('dEnable'in v){tab='overview';issue('domains','open:normal');return}
     if(v.dLink){dispatch(v.dLink);return}
     if(!folio.classList.contains('domains'))return;
-    if(v.dTab)open(v.dTab);
+    if(v.dTab){
+      if(v.dTab==='justice'&&v.caseId)views.justice={tab:'cases',case:v.caseId};
+      if(v.dTab==='society'&&v.kinId)views.society={section:'kin',kin:{house:v.kinId}};
+      if(v.dTab==='villages'&&v.house)views.villages={house:v.house};
+      if(v.dTab==='society'&&!v.kinId)return society();
+      open(v.dTab);
+    }
     else if(v.dFocus)issue('domains','focus:'+v.dFocus);
     else if(v.dAct)issue(tab,v.dAct);
     else if(v.dGo)fly(['实地察看',...v.dGo.split(',').map(Number),15,.28,.9]);
-    else if(v.dKey){views[tab][v.dKey]=v.dValue;receipt='';open(tab,true)}
+    else if(v.dKey){
+      const view=tab==='society'&&v.dKey!=='section'?societyView(views[tab]):views[tab];
+      view[v.dKey]=v.dValue;receipt='';open(tab,v.dKey!=='section');
+    }
     else if(v.dPref){ReignSeason.set(v.dPref,v.dValue);open(tab,true)}
     else if(v.dStep){
       const s=game().s,turn=s.turn,prev=s.log.at(-1);
@@ -144,5 +154,9 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
       }
     }
   });
-  return {open,reset:()=>{tab='overview';views={};receipt=''}};
+  function society(){
+    if(game()?.s.society?.crisis&&views.society)views.society.section='pulse';
+    open('society');
+  }
+  return {open,society,reset:()=>{tab='overview';views={};receipt=''}};
 }

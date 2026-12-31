@@ -289,5 +289,5 @@
     return rows;
   }
 
-  root.ReignCareer={init,newYear,daily,score,options,act,details,summary,record,titles,powers,grades,capital};
+  root.ReignCareer={inspectors:inspectors.map(({name,hint})=>({name,hint})),init,newYear,daily,score,options,act,details,summary,record,titles,powers,grades,capital};
 })(globalThis);
