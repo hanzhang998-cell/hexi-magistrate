@@ -4,9 +4,9 @@
 
 ## PC 淡墨街巷 · 1.4.0-dev.1
 
-[下载完整试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/pc/hexi-pc.zip) · [单文件版](docs/ink/河西守令.html) · [试玩指南](docs/ink/试玩指南.md) · [十二街形对照图](docs/ink/十二街形.svg) · [改动与验收](docs/ink/验收.md)
+[轻量试玩 · 704 KiB](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/ink/Hexi-Play.zip) · [下载完整试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/pc/hexi-pc.zip) · [单文件版](docs/ink/河西守令.html) · [试玩指南](docs/ink/试玩指南.md) · [十二街形对照图](docs/ink/十二街形.svg) · [改动与验收](docs/ink/验收.md)
 
-在电脑上解压，打开「河西守令.html」。点「全县新图」，选山麓、标准县境、初立城郭、图号 1731，点「在此赴任」。滚轮拉近南关，右键拖动转向。想自己围城可选河谷、标准县境、无墙荒聚、图号 1732。按 F 筑城，按 J 看家谱。
+轻量包只含任职游戏，完整包另有自由营造、试局和说明。解压后双击「河西守令.html」。点「全县新图」，选山麓、标准县境、初立城郭、图号 1731，点「在此赴任」。滚轮拉近南关，右键拖动转向。想自己围城可选河谷、标准县境、无墙荒聚、图号 1732。按 F 筑城，按 J 看家谱。
 
 ![山麓南关长街实景](docs/ink/实景/南关长街.png)
 

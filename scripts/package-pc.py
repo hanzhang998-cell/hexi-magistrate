@@ -87,3 +87,15 @@ with ZipFile(output) as archive:
     for name, source in entries.items():
         assert archive.read(name) == contents(source), name
 print(output.name, len(entries), 'files', sha256(output.read_bytes()).hexdigest())
+
+# 轻量版只带任职单文件，便于直接下载。游戏和完整包共用同一份构建。
+quick = root / 'docs/ink/Hexi-Play.zip'
+single = root / 'docs/ink/河西守令.html'
+item = ZipInfo(single.name)
+item.create_system = 3
+item.external_attr = 0o100644 << 16
+with ZipFile(quick, 'w') as z:
+    z.writestr(item, single.read_bytes(), ZIP_DEFLATED, compresslevel=9)
+with ZipFile(quick) as z:
+    assert z.namelist() == [single.name] and z.read(single.name) == (root / 'dist' / single.name).read_bytes()
+print(quick.name, quick.stat().st_size, sha256(quick.read_bytes()).hexdigest())

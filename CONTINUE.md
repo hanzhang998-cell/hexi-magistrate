@@ -4,7 +4,7 @@
 
 ## 当前接续点 · PC 淡墨街巷 1.4.0-dev.1
 
-统一在 `dev/simulation` 维护。地图分支已合入到 `f0d10ce`，保留城镇家谱和分业共学。[A1–A5 计划与进度](docs/ink/进度.md) · [测试与改动](docs/ink/验收.md) · [试玩指南](docs/ink/试玩指南.md)。
+统一在 `dev/simulation` 维护。[双平台交付记录](docs/ink/交付.md)包含构建、校验和下载入口。地图分支已合入到 `f0d10ce`，保留城镇家谱和分业共学。[A1–A5 计划与进度](docs/ink/进度.md) · [测试与改动](docs/ink/验收.md) · [试玩指南](docs/ink/试玩指南.md)。
 
 - `npm start` 后访问 `/county/?play`。点「全县新图」可重现山麓标准 1731。用 `/county/` 打开自由营造。旧版地图以存档自己的配置恢复。
 - 运行 `npm test`、`npm run test:ink:pc` 和 `node tests/town-map-compat.cjs --ink`。后两项分别依赖 Chromium 与本地模拟引擎。新图有 `ink: true`，没有该字段的 V3 县图保留 M6 地籍。测试时也要验证新旧同号切换和存档回放。
