@@ -2,16 +2,49 @@
 
 开发目标是 Steam 离线单机。当前可用 PC 浏览器单文件和桌面候选包，尚未上架。
 
-## 当前接续点 · PC 分业共学版 1.3.0-dev.3
+## 当前接续点 · PC 淡墨街巷 1.4.0-dev.1
+
+统一在 `dev/simulation` 维护。地图分支已合入到 `f0d10ce`，保留城镇家谱和分业共学。[A1–A5 计划与进度](docs/ink/进度.md) · [测试与改动](docs/ink/验收.md) · [试玩指南](docs/ink/试玩指南.md)。
+
+- `npm start` 后访问 `/county/?play`。点「全县新图」可重现山麓标准 1731。用 `/county/` 打开自由营造。旧版地图以存档自己的配置恢复。
+- 运行 `npm test`、`npm run test:ink:pc` 和 `node tests/town-map-compat.cjs --ink`。后两项分别依赖 Chromium 与本地模拟引擎。新图有 `ink: true`，没有该字段的 V3 县图保留 M6 地籍。测试时也要验证新旧同号切换和存档回放。
+- `npm run samples:ink` 复建十二对开局与图册，`python3 scripts/package-pc.py` 复建浏览器包，`python3 scripts/package-society.py` 复建世情包。桌面版运行包来源与哈希见 `scripts/package-desktop.py`。旧版包大小与摘要仅适用于对应历史提交。
+
+## 前版记录 · PC 分业共学版 1.3.0-dev.3
 
 开发分支 `dev/simulation`，游戏代码与试玩包 `6c5b4d9`，起点 `d340261`。先看[分业共学验收与接口](docs/simulation/分业共学.md)、[试玩指南](docs/simulation/试玩指南.md)、[城镇家族](docs/simulation/城镇接续.md)和[世情簿](docs/simulation/执行计划.md)。标题页新增「世情试局 → 马家分业 / 同窗共读」。
 
 - 新任由 `public/reign/ui.js` 的 `setWorld` 依次发出 `society` 的 `open`、`town:found`、`town:family`。旧任、备份、试局由 `enterWorld` 按原命令恢复。保留旧版 `town:open` 的单工契和单学籍语义，已有城镇册可追加 `town:family`。切勿在 `Reign.campaign` 自动升级。
 - 工号和学号都是各自账册的键。跨册互查传 `{house,mid}`，或先读 `TownFamily.profile(s,house)`。额外成员的点分键保留字符串。检查原有两份城镇试局和四份世情试局的校验值，不要用新版状态覆盖历史基准。
 - 复验命令见[分业共学](docs/simulation/分业共学.md)。重建试局用 `npm run samples:town`，离线包用 `python3 scripts/package-society.py`。远端验收见[GitHub Actions](https://github.com/hanzhang998-cell/hexi-magistrate/actions/runs/52898090689)。
-- 反重力维护 `dev/map-overhaul`。本次与 a2453f0 的 M5 在临时目录试合并，正式分支未合图。后续合并重点看行人卡片和点击学堂、工坊时的选中目标，详见[地图交接](docs/simulation/分业共学.md#地图交接)。
+- 此版与 a2453f0 的 M5 在临时目录试合并。后续合并重点看行人卡片和点击学堂、工坊时的选中目标，详见[地图交接](docs/simulation/分业共学.md#地图交接)。
 
-## 前版记录 · PC 1.2.0-rc.1
+## 前版记录 · 全县域地图与城建升级（分支 `dev/map-overhaul`）
+
+从 `main` / `PC 1.2.0-rc.1`（`5d503f5`）切出独立分支 `dev/map-overhaul`，`main` 未改动，12 个核心模拟文件（`economy`/`households`/`borough`/`career`/`affairs`/`education`/`industry`/`justice`/`regions`/`border`/`domains`/`water`）保持零内部修改。先读[地图城建升级验收](docs/河西守令/地图城建升级验收.md)、[地图城建接口交接](docs/河西守令/地图城建接口交接.md)和[画面性能](docs/河西守令/画面性能.md)。
+
+| 阶段 | 提交 | 状态 |
+|---|---|---|
+| M1 全县域程序化地图 | `fe3cf5e` | 已验收（六地貌、三尺寸、四模式预览、`hexi-reign-3`） |
+| M2 城市自由规划 | `5c0d3d0` | 已验收（无墙绘墙、双环围合、三级城垣、六坊划区/`劝农区` 护田） |
+| M3 城市自然生长 | `383d78f` | 已验收（六阶城貌、动态地价、民间扩张、延巷升层与关厢） |
+| M4 美术精细化 | `728683a` | 已验收（16×16 分块、LOD 0/1/2、视锥裁剪、变体建筑、四季天气与夜灯） |
+| M5 专题图层与交互 | `a2453f0` | 已验收（十层 `V` 抽屉默认零墨迹、五类实景实体直点治理卷签） |
+| M6 整合验收收口 | `f0d10ce` | 已验收（`docs/pc/hexi-pc.zip` 56 文件 / 12,737,357 B / SHA-256 `876bcf96ffcbaa5d6ce1621a7a2ee10088e8dca05dfa0b532a232169d85fafde`） |
+
+1. **常用命令**：
+   - `npm test`：既有全量回归（含 `county-map`/`city-plan`/`urban-growth`/`county-art`/`map-layers`）。
+   - `npm run test:map`：M1–M6 专项单元、五份集成与 `tests/map-overhaul-sim.cjs`。
+   - `npm run samples:map`：重新生成 `docs/map/县域存档/*.json` 与 `docs/map/丝路山麓-营造图.json`。
+   - `node tests/map-overhaul-browser.cjs` 及 `--webgl`：双端浏览器回归并生成 `docs/map/实机截图/*.png`。
+   - `node tests/pc-performance.cjs` 及 `--webgl`：闲置停绘、短按响应、图层缓存与串图复测。
+   - `python3 scripts/package-pc.py`：构建单文件与 `docs/pc/hexi-pc.zip`（含县域存档与验收文档）。
+2. **接下来要做的事**：
+   - M1–M6 全部验收与总验回填已完成，`docs/pc/hexi-pc.zip` 已按本提交重建校验（56 个文件，12,737,357 B，`876bcf96ffcbaa5d6ce1621a7a2ee10088e8dca05dfa0b532a232169d85fafde`）；`dist/河西守令.html` 为 2,156,111 B（`c1a45d02895bddea91c1cf2deefbf7372c4035d78910309d26a984ed78024f69`）。
+   - 复核 `docs/map/实机截图/*.png` 与 `hexi-pc.zip` 后，可由维护者决定是否发起合并 `main` 的拉取请求。
+   - 正式发行前仍需完成 RC1 遗留事项：独立新玩家试玩观察、物理显卡/系统缩放复测、Windows 双击离线包检查、商用授权与签名。
+
+## 基线记录 · PC 1.2.0-rc.1（`main` / `5d503f5`）
 
 从 `d5f4560` 接续，源分支 `dev/hexi-pc`，交付基准为 GitHub 的 `main` 和预发布标签 `v1.2.0-rc.1`。本轮仅 PC。先读[测试与改动](docs/河西守令/PC发行验收.md)、[首年](docs/河西守令/首年体验.md)、[性能](docs/河西守令/画面性能.md)和[桌面实测](docs/河西守令/桌面复测.md)。
 

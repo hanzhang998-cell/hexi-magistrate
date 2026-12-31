@@ -23,6 +23,7 @@ const sights = {
   grove: ['胡杨林',-19,36,22,.51,.71],
   all: ['河西全境',0,7,106,0,1.08]
 };
+const oldSights={...sights};
 
 // 近赏镜头另存转轴高度。拖动转向时以檐柱、门洞等为中心，减少高楼出画。
 const architectureViews = [
@@ -42,7 +43,8 @@ function countyTerrain() {
   const key = (x,z) => z*1000+x;
   const original = (x,z) => cells.get(key(x,z));
   let openLand,edges,oldTown,lookup,signature='';
-  const at = (x,z) => lookup?lookup(x,z)||openLand.get(key(x,z)):original(x,z);
+  // 只有聚落开局沿用老城郊野。新县图的空格也属于新县，不能透出旧地籍。
+  const at = (x,z) => lookup?lookup(x,z):original(x,z);
   function mark(kind,x,z,w,d,label) {
     if (Math.abs(x)-w/2>75 || Math.abs(z)-d/2>62) return;
     const place = {kind, x,z,w,d,label};
@@ -61,17 +63,75 @@ function countyTerrain() {
   const kind=(x,z)=>at(x,z)?.kind||null;
   kind.original=(x,z)=>original(x,z)?.kind||null;
   kind.wild=(x,z)=>openLand?.get(key(x,z))?.kind||null;
-  const oldSights={...sights};
-  const terrain={marks,mark,at,kind,captureLand,revision:0,frontier:null,parts:[],views:architectureViews};
+  const classicBounds={halfX:68,halfZ:55,x:68,z:55,w:137,d:111};
+  const terrain={marks,mark,at,kind,captureLand,revision:0,frontier:null,countyMap:null,baseCountyMap:null,isV3:false,bounds:classicBounds,parts:[],views:architectureViews};
+  function syncKindMeta(layout){
+    kind.isV3=!!layout;
+    kind.bounds=layout?layout.bounds:classicBounds;
+    kind.mapLayout=layout||null;
+    kind.heightAt=layout?layout.heightAt:undefined;
+    kind.tierAt=layout?layout.tierAt:undefined;
+    kind.slopeOk=layout?layout.slopeOk:undefined;
+  }
+  syncKindMeta(null);
+  terrain.setCountyMap=(layoutOrConfig,cleared=[])=>{
+    oldTown??=marks.slice();
+    if(!layoutOrConfig){
+      if(!terrain.countyMap&&!terrain.frontier)return false;
+      signature='';
+      terrain.countyMap=terrain.baseCountyMap=null;terrain.frontier=null;terrain.isV3=false;
+      terrain.bounds=classicBounds;terrain.parts=[];lookup=null;
+      syncKindMeta(null);
+      marks.splice(0,marks.length,...oldTown);
+      Object.assign(sights,oldSights);
+      terrain.views=architectureViews;
+      terrain.revision++;
+      return true;
+    }
+    const supplied=typeof layoutOrConfig.at==='function'?layoutOrConfig:null;
+    const cfg=supplied?supplied.config:CountyMap.normalizeConfig(layoutOrConfig);
+    const removed=new Set([...(supplied?.cleared||[]),...cleared].filter(n=>Number.isSafeInteger(n)&&n>0));
+    const ids=[...removed].sort((a,b)=>a-b);
+    const next=['v3',cfg.biome,cfg.size,cfg.seed,cfg.walled?1:0,cfg.ink===true?1:0,...ids].join('/');
+    if(next===signature&&terrain.countyMap)return false;
+    // 任职重放共享初始底图。遮住已清除的地物，保留原图供实录回看。
+    const base=supplied&&!supplied.cleared?.length?supplied:CountyMap.generate(cfg);
+    let layout=base;
+    if(ids.length){
+      const visible=base.marks.filter(m=>!removed.has(m.id));
+      const at=(x,z)=>{
+        const mark=base.at(x,z);
+        return mark&&removed.has(mark.id)?undefined:mark;
+      };
+      layout={...base,cleared:ids,marks:visible,at,index:custom=>base.index(custom||visible)};
+    }
+    signature=next;
+    terrain.frontier=null;
+    terrain.baseCountyMap=base;
+    terrain.countyMap=layout;
+    terrain.isV3=true;
+    terrain.bounds={...layout.bounds,x:layout.bounds.halfX,z:layout.bounds.halfZ};
+    terrain.parts=layout.marks;
+    lookup=(x,z)=>layout.at(x,z);
+    syncKindMeta(layout);
+    marks.splice(0,marks.length,...layout.marks);
+    Object.assign(sights,oldSights,layout.sights);
+    terrain.views=layout.views||architectureViews;
+    terrain.revision++;
+    return true;
+  };
   terrain.setFrontier=f=>{
     const next=f?[f.site,f.seed,f.ring,f.stage,...f.cleared].join('/'):'';
     terrain.frontier=f||null;
-    if(next===signature)return false;
+    if(next===signature&&!terrain.isV3)return false;
     oldTown??=marks.slice();
+    terrain.countyMap=terrain.baseCountyMap=null;terrain.isV3=false;terrain.bounds=classicBounds;
+    syncKindMeta(null);
     signature=next;
     terrain.revision++;
     const list=terrain.parts=f?FrontierMap.marks(f):[];
-    lookup=f?FrontierMap.index(list):null;
+    const settlement=f&&FrontierMap.index(list);
+    lookup=f?(x,z)=>settlement(x,z)||openLand.get(key(x,z)):null;
     marks.splice(0,marks.length,...(f?edges.concat(list):oldTown));
     Object.assign(sights,oldSights);
     terrain.views=architectureViews;
@@ -97,13 +157,20 @@ function countyTerrain() {
   return terrain;
 }
 
-function countyView() {
+function countyView(getBounds) {
   const clamp = (n,l,h) => Math.max(l,Math.min(n,h));
   const [name,x,z,size,a,p] = sights.gate;
   const view = {name,x,z,size,a,p};
   let destination,pivot=0;
+  function limit() {
+    const b = getBounds?.();
+    const x = b ? (b.halfX ?? b.x ?? 68) : 68;
+    const z = b ? (b.halfZ ?? b.z ?? 55) : 55;
+    return { x, z, maxSize: Math.max(106, Math.ceil(Math.max(x * 2, z * 2) * 0.92)) };
+  }
   function scale() {
-    const wide=clamp((view.size-60)/46,0,1);
+    const maxS = limit().maxSize;
+    const wide=clamp((view.size-60)/(maxS-60),0,1);
     const free=innerHeight-Math.min(212,innerHeight*.35)*wide;
     return Math.min(free,innerWidth*(.98-.31*wide))/view.size;
   }
@@ -118,9 +185,10 @@ function countyView() {
     return [innerWidth/2+t*(dx*c-dz*s),innerHeight/2+t*((dx*s+dz*c)*Math.sin(view.p)-y*Math.cos(view.p))];
   }
   function move(dx,dz) {
+    const {x,z}=limit();
     destination=null;
-    view.x=clamp(view.x+dx,-68,68);
-    view.z=clamp(view.z+dz,-55,55);
+    view.x=clamp(view.x+dx,-x,x);
+    view.z=clamp(view.z+dz,-z,z);
   }
   function pan(dx,dy) {
     const pos=point(innerWidth/2-dx,innerHeight/2-dy);
@@ -129,7 +197,7 @@ function countyView() {
   function adjust(mult,angle,tilt=0,u=innerWidth/2,v=innerHeight/2) {
     const before=point(u,v);
     const offset=pivot/Math.tan(view.p),a=view.a;
-    view.size=clamp(view.size*mult,5.6,106);
+    view.size=clamp(view.size*mult,5.6,limit().maxSize);
     view.a+=angle;
     view.p=clamp(view.p+tilt,.37,1.36);
     const after=point(u,v);
@@ -161,18 +229,38 @@ function countyWorks(terrain) {
   const model=CountyBuild.create(terrain.kind);
   const back=[], forward=[];
   const storageKey='hexi.county.v1';
-  let warning='', paused=false;
-  function read(text) {
+  let warning='', paused=false, zones={};
+  function restore(data) {
+    let cfg;
+    if(data?.version===3){
+      try {cfg=CountyMap.savedConfig(data.map)} catch {return false}
+    }
+    const prev=terrain.countyMap;
     try {
-      const data=JSON.parse(text);
-      return data?.version===1 && model.restore(data.buildings);
-    } catch {return false}
+      if(data?.version===1)terrain.setCountyMap?.(null);
+      else if(cfg)terrain.setCountyMap(cfg);
+      else return false;
+      if(!model.restore(data.buildings))throw Error('地籍不符');
+      zones=data.version===3&&data.zones&&typeof data.zones==='object'?{...data.zones}:{};
+      return true;
+    } catch {
+      terrain.setCountyMap?.(prev);
+      return false;
+    }
   }
+  function read(text){try{return restore(JSON.parse(text))}catch{return false}}
   try {
     const stored=localStorage.getItem(storageKey);
     if(stored && !read(stored)){warning='原有图册无法读取，已暂停自动保存';paused=true}
   } catch {warning='当前无法自动保存，请导出图册'}
-  function file(){return JSON.stringify({version:1,buildings:model.items()})}
+  // 导入可跨图，撤销和重做也须成套切换图号、地籍、划区及自建物。
+  function snapshot(){
+    if(terrain.isV3&&terrain.countyMap){
+      return {version:3,map:terrain.countyMap.config,zones,buildings:model.items()};
+    }
+    return {version:1,buildings:model.items()};
+  }
+  function file(){return JSON.stringify(snapshot())}
   function save() {
     if(paused)return false;
     try {localStorage.setItem(storageKey,file());warning='';return true}
@@ -185,7 +273,7 @@ function countyWorks(terrain) {
   }
   function record(before) {forward.length=0;remember(back,before)}
   function commit(plans) {
-    const before=model.items();
+    const before=snapshot();
     let count=0;
     for(const plan of plans) if(plan.ok && model.apply(plan))count++;
     if(count)record(before);
@@ -194,20 +282,21 @@ function countyWorks(terrain) {
   function history(redo) {
     const from=redo?forward:back;
     if(!from.length)return false;
-    const before=model.items();
-    if(!model.restore(from.at(-1)))return false;
+    const before=snapshot();
+    if(!restore(from.at(-1)))return false;
     from.pop();
     remember(redo?back:forward,before);
     return true;
   }
   function load(text){
-    const before=model.items();
+    const before=snapshot();
     if(!read(text))return false;
     paused=false;
     record(before);
     return true;
   }
-  return {model,back,forward,commit,history,load,file,warning:()=>warning};
+  function clearHistory(){back.length=0;forward.length=0}
+  return {model,back,forward,commit,history,load,file,save,clearHistory,zones:()=>zones,setZones:z=>{const before=snapshot();zones={...z};record(before)},warning:()=>warning};
 }
 
 function countyStroke(model,tool,rotation,start,end) {

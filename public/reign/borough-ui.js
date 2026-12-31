@@ -136,8 +136,82 @@ function boroughDesk({game,modal,folio,fly,cam,change,advance,beginBuild,endBuil
       '<div id="bhProtect" class="bh-line"></div>'+list(zones,'bh-zones'));
     const lots=a.lots.slice().reverse().map(v=>option('lot:'+pair(v),privateTitle(v),
       day(v)+'　'+loc(v)+'　'+v.cost+' 两',false)).join('');
+    let growthCard='';
+    if(s.growth&&globalThis.ReignGrowth){
+      const RG=globalThis.ReignGrowth,gr=s.growth,stages=RG.stages;
+      const stageIdx=Math.max(0,Math.min(stages.length-1,Number.isInteger(gr.stage)?gr.stage:0));
+      const curStage=stages[stageIdx],nextStage=stages[stageIdx+1]||null;
+      const morph=typeof RG.evaluateMorphology==='function'?RG.evaluateMorphology(s,g.model):null;
+      const score=Number.isFinite(gr.score)?gr.score:(morph?.score??0);
+      const homesCount=s.homes||0;
+      const liveHint=morph&&morph.score!==score?'（现估 '+morph.score+'）':'';
+      const pct=nextStage?Math.round(Math.min(
+        Math.max(0,Math.min(1,(score-curStage.minScore)/Math.max(1,nextStage.minScore-curStage.minScore))),
+        nextStage.minHomes<=curStage.minHomes?1:Math.max(0,Math.min(1,(homesCount-curStage.minHomes)/Math.max(1,nextStage.minHomes-curStage.minHomes)))
+      )*100):100;
+      const strip='<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:6px 0 8px">'+
+        stages.map((st,i)=>{
+          const cur=i===stageIdx,met=i<stageIdx;
+          const bg=cur?'#304f44':met?'#44684f1a':'#fff8e699';
+          const fg=cur?'#fff3d4':met?'#235542':'#846246';
+          const bd=cur?'#304f44':met?'#6b886c80':'#b5946070';
+          return (i?'<span style="color:#9e8156;font-size:12px;flex:none">→</span>':'')+
+            '<span style="flex:1;min-width:86px;text-align:center;padding:5px 4px;font-size:13px;font-weight:'+(cur?700:600)+';letter-spacing:.08em;background:'+bg+';color:'+fg+';border:1px solid '+bd+'">'+st.name+'</span>';
+        }).join('')+'</div>';
+      const bar='<div style="height:5px;background:#d8c39b80;margin:2px 0 6px"><div style="height:100%;width:'+pct+'%;background:#304f44"></div></div>';
+      const goal=nextStage
+        ?'下阶「'+nextStage.name+'」需评分 '+score+' / '+nextStage.minScore+liveHint+'、户口 '+homesCount+' / '+nextStage.minHomes+' 户。'
+        :'已臻「'+curStage.name+'」极盛规制。';
+      const privHouses=a.lots.filter(v=>v?.tool==='house').length;
+      const privShops=a.lots.filter(v=>v?.tool==='shop').length;
+      const statTile=(label,val)=>'<div style="padding:6px 8px;border:1px solid #b5946055;background:#fff9ec99;text-align:center">'+
+        '<div style="font:12px/1.4 system-ui,sans-serif;color:#684b30">'+label+'</div>'+
+        '<strong style="font-size:16px;color:#2d493d">'+val+'</strong></div>';
+      const metricsGrid='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:7px;margin:8px 0">'+
+        statTile('民建宅院',privHouses+' 座')+
+        statTile('民建商铺',privShops+' 座')+
+        statTile('累计落成',(gr.totalLots||0)+' 处')+
+        statTile('延拓街巷',(gr.totalLanes||0)+' 格')+
+        statTile('院落升层',(gr.totalUpgrades||0)+' 座')+
+        statTile('关厢新铺',(gr.totalSuburbs||0)+' 座')+'</div>';
+      const m=morph?.metrics;
+      const countyLine=m?caption('全县现存：民居 '+m.houses+' 座（合院 '+m.courtyards+' · 楼院 '+m.towers+'）· 商铺 '+m.shops+' 座 · 道路 '+m.roads+' 段 · 运转设施 '+m.facilities+' 类。'):'';
+      const vh=gr.villageHealth||{};
+      const vOrder=['willow','bridge','spring','camp'];
+      const vKeys=[...vOrder.filter(k=>vh[k]),...Object.keys(vh).filter(k=>!vOrder.includes(k)&&vh[k])];
+      const vTone=st=>st==='兴旺'?['#235542','#44684f1c']:st==='平稳'?['#3d5447','#8c7a5618']:st==='吃紧'?['#8c521f','#c48a3420']:['#953824','#b53f281a'];
+      const villagesHtml=vKeys.length
+        ?'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin-top:6px">'+
+          vKeys.map(k=>{
+            const v=vh[k],[fg,bg]=vTone(v.status);
+            const parts=[];
+            if(Number.isFinite(v.households))parts.push(v.households+' 户');
+            if(Number.isFinite(v.waterRatio))parts.push('得水 '+Math.round(v.waterRatio*100)+'%');
+            if(v.schoolAccess)parts.push('通学');
+            if(v.sick>0)parts.push('病 '+v.sick);
+            if(v.displaced>0)parts.push('避灾 '+v.displaced);
+            return '<div style="padding:7px 10px;border:1px solid #b5946066;background:#fff9ec88">'+
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px">'+
+                '<strong style="font-size:14px;color:#324938">'+v.name+'</strong>'+
+                '<span style="font:600 12px/1.4 system-ui,sans-serif;padding:1px 6px;color:'+fg+';background:'+bg+';border:1px solid '+fg+'55">'+(v.status||'—')+(Number.isFinite(v.score)?' · '+v.score+' 分':'')+'</span>'+
+              '</div>'+
+              (parts.length?'<div style="font:12px/1.5 system-ui,sans-serif;color:#684b30;margin-top:3px">'+parts.join(' · ')+'</div>':'')+
+            '</div>';
+          }).join('')+'</div>'
+        :caption('待首月结后核计村落生计。');
+      growthCard=section('城貌演进 · '+curStage.name,
+        '<div style="padding:10px 13px;border:1px solid #b5946080;background:#fff8e6b8">'+
+          caption(curStage.desc+'　'+goal)+strip+bar+metricsGrid+countyLine+
+          '<div style="margin-top:8px;padding-top:7px;border-top:1px solid #b5946050">'+
+            '<div style="font-size:14px;font-weight:700;color:#304f44;letter-spacing:.06em">村落生计</div>'+
+            villagesHtml+
+          '</div>'+
+          (gr.lastSummary?caption('上月演进 · '+gr.lastSummary):'')+
+        '</div>',
+        stamp('评分 '+score+liveHint));
+    }
     return split(fund,reserve+section('民契　'+a.lots.length+' 处',caption(a.last?'上月结算 · '+a.last:'尚未到月末。')+
-      list(lots||caption('暂无民产。'),'bh-lots')));
+      list(lots||caption('暂无民产。'),'bh-lots')))+growthCard;
   }
   function drawPlots(s){
     const canvas=$('#bhMap'),c=canvas.getContext('2d'),{width:w,height:h}=canvas;

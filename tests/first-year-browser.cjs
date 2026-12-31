@@ -39,7 +39,7 @@ const gl=process.argv.includes('--webgl'),shots=process.env.FIRST_YEAR_SHOTS;
     await p.goto(url);await p.waitForSelector('#loading',{state:'hidden'});
     const start=Date.now();
     assert.equal(await p.locator('#landscape').evaluate(c=>!!c.getContext('2d')),!gl,'渲染模式不符');
-    await hit('执印赴任');
+    await hit('经典赴任');
     assert(!await folio.isVisible(),'初任不得强弹指引');
     assert.match(await read('#brief'),/春耕缺水/);
     await shot('初任案头');

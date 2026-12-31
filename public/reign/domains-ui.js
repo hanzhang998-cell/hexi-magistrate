@@ -163,5 +163,10 @@ function domainsDesk({game,modal,folio,pause,endBuild,fly,change,advance,show,di
     views.society={section:'town',town:{house:id}};
     open('society');
   }
-  return {open,society,town,reset:()=>{tab='overview';views={};receipt=''}};
+  function villages(id){
+    if(current!==game().s){current=game().s;views={}}
+    views.villages={house:id};
+    open('villages');
+  }
+  return {open,society,town,villages,reset:()=>{tab='overview';views={};receipt=''}};
 }

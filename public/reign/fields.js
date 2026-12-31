@@ -2,14 +2,22 @@
 
 // 田号按灌区、再按所在行从西向东排。只接管原有灌田，玩家后来开垦的田仍按营造物查验。
 function reignFields(terrain,cam,canvas) {
-  const district=p=>p.z>38?0:p.z>0&&p.z<21?1:2;
-  const rows=terrain.marks.filter(m=>m.kind==='field')
-    .sort((a,b)=>district(a)-district(b)||a.z-b.z||a.x-b.x);
-  const ids=new Map(rows.map((p,i)=>[p,i+1]));
+  let lastRev=-1,rows=[],ids=new Map();
+  const district=p=>terrain.isV3&&p.area?({willow:0,bridge:1,other:2}[p.area]??2):p.z>38?0:p.z>0&&p.z<21?1:2;
+  function syncRows(){
+    if(lastRev===terrain.revision&&rows.length)return;
+    lastRev=terrain.revision;
+    rows=terrain.marks.filter(m=>m.kind==='field')
+      .sort((a,b)=>terrain.isV3&&(a.fieldId||b.fieldId)?(a.fieldId||99)-(b.fieldId||99):district(a)-district(b)||a.z-b.z||a.x-b.x);
+    ids=new Map(rows.map((p,i)=>[p,p.fieldId||i+1]));
+  }
+  syncRows();
   const g=canvas.getContext('2d');
-  function find(mark) {return ids.get(mark)||0}
+  function find(mark) {syncRows();return ids.get(mark)||0}
   function place(id) {
-    const m=rows[id-1];
+    if(!Number.isInteger(id)||id<1)return null;
+    syncRows();
+    const m=rows.find(p=>p.fieldId===id)||rows[id-1];
     if(!m)return null;
     const region=district(m);
     const name=['柳湾村','桥头村','东渠沿岸'][region]+'第'+(id-[0,4,8][region])+'田';
@@ -70,6 +78,7 @@ function reignFields(terrain,cam,canvas) {
   }
 
   function draw(s) {
+    syncRows();
     const scale=cam.scale(), show=cam.view.size<34;
     const ratio=g.getTransform().a, width=canvas.width/ratio, height=canvas.height/ratio;
     let ledger,occupied;

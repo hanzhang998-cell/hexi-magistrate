@@ -46,3 +46,16 @@
  #fortify{top:122px}
  .recalling #location{left:10px;right:auto}
 }
+
+/* 县域图志保留地貌、初城与图号，换街形时不挪动勘图按钮。 */
+.survey-notes:has(.ink-options){gap:7px}
+.ink-options button{padding:5px 4px;font-size:14px;color:#304c40;background:#f9ebce}
+#countyForm{white-space:nowrap}
+#folio.survey:has(.ink-options) .survey-seed{margin:0}
+#folio.survey:has(.ink-options) .survey-notes h3{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+#folio.survey:has(.ink-options) .survey-notes h3 small{float:none}
+@media(max-height:790px){
+  #folio.survey:has(.ink-options){padding:14px 24px}
+  #folio.survey:has(.ink-options) h2{margin:0 0 6px}
+  .survey-notes:has(.ink-options){gap:4px}
+}

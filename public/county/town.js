@@ -1,6 +1,6 @@
 // 河西县城。场景坐标与占地共用同一套局部坐标，+z 朝向建筑正门。
 // 木构、瓦片、石道等不逐屋提交。全城按几何合批，动态物件仅有旗面与点叶。
-window.makeCountyTown = function makeCountyTown(T, scene, mark) {
+window.makeCountyTown = function makeCountyTown(T, scene, mark, districts) {
   'use strict'
   let seed = 1453
   const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647
@@ -16,12 +16,24 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
   const base=new T.MeshLambertMaterial()
   const batches = new Map()
   // 梁材的端头嵌在相邻构件内，不生成逐节封盖。
-  const cube=new T.BoxGeometry(), rod=new T.CylinderGeometry(.5,.5,1,5,1,true)
-  const orb=new T.SphereGeometry(.5,6,5)
+  const cube=new T.BoxGeometry(), rod=new T.CylinderGeometry(.5,.5,1,districts?4:5,1,true)
+  const orb=districts ? new T.SphereGeometry(.5,5,4) : new T.SphereGeometry(.5,6,5)
   const verts=[], colors=[], course=[], leafPositions=[], leafColors=[], leafSizes=[]
   const flags=[], signsList=[]
   const cos=[1,0,-1,0], sin=[0,1,0,-1]
   let ox=0, oz=0, turn=0
+  let frame=null
+  // 新县每块地各有朝向、标高和缩尺。只变换这一地块刚写入的顶点，仍与其他院落合批。
+  function parcel(x,y,z,side,sx,sy,sz,draw) {
+    const start=verts.length, first=signsList.length
+    frame=new T.Matrix4().makeRotationY(side*pi/2)
+    frame.scale(v.set(sx,sy,sz)).setPosition(x,y,z)
+    draw()
+    for(let j=start;j<verts.length;j+=3)v.fromArray(verts,j).applyMatrix4(frame).toArray(verts,j)
+    for(let i=first;i<signsList.length;i++)for(const p of signsList[i].corners)
+      v.fromArray(p).applyMatrix4(frame).toArray(p)
+    frame=null
+  }
   function point(x,y,z) {
     return [ox+x*cos[turn]+z*sin[turn],y,oz+z*cos[turn]-x*sin[turn]]
   }
@@ -42,6 +54,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     if(q) pose.quaternion.copy(q)
     else pose.rotation.set(0,0,0)
     pose.updateMatrix()
+    if(frame)pose.matrix.premultiply(frame)
     if(!batches.has(geo)) batches.set(geo,[])
     batches.get(geo).push([pose.matrix.clone(),tone])
   }
@@ -99,12 +112,19 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
   function banner(x,y,z,s) {
     beam(ink,[x,y,z],[x,y+2.45*s,z],.061*s)
     ball(gold,x,y+2.46*s,z,.12,.14)
-    flags.push({base:point(x,y+2.35*s,z),s})
+    flags.push({base:point(x,y+2.35*s,z),s,frame})
   }
   function jar(x,z,s) {
     ball(pick([0x97603d,0xb77f56,0x895c45]),x,s*.45,z,.79*s,.9*s)
     beam(wood,[x,.79*s,z],[x,.96*s,z],.5*s)
     ball(ink,x,.96*s,z,.35*s,.014*s)
+  }
+  function leaf(x,y,z,tone,size) {
+    v.set(...point(x,y,z))
+    if(frame)v.applyMatrix4(frame)
+    leafPositions.push(v.x,v.y,v.z)
+    leafColors.push(...color.set(tone).toArray())
+    leafSizes.push(size)
   }
   function tree(x,z,s) {
     occupy('tree',x,z,1.55*s,1.55*s,'胡杨')
@@ -426,24 +446,40 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
   }
 
   // 夯土城墙收分，正反两面均有石券与敌楼。四面沿同一轴旋转。
-  function curtain(a,b,label) {
+  // 包砖按墙面收分逐皮错缝，门墩和角台也共用这一砌法。
+  function bond(a,b,y0,y1,z0,z1) {
+    const rows=Math.round((y1-y0)/.254), cols=Math.ceil((b-a)/.635)
+    const tones=[0x7b7f80,0x797977,0x737675,0x828483,0x716e6a]
+    const at=(x,t)=>[x,y0+(y1-y0)*t,z0+(z1-z0)*t]
+    for(let i=0;i<rows;i++) {
+      const shift=i%2*.5
+      for(let j=0;j<cols+shift;j++) {
+        const l=a+Math.max(0,j-shift)*(b-a)/cols+.009
+        const r=a+Math.min(cols,j+1-shift)*(b-a)/cols-.009
+        const top=(i+.93)/rows,t=i/rows
+        quad(at(l,t),at(r,t),at(r,top),at(l,top),tones[(i+j*3+i*j)%tones.length])
+      }
+    }
+  }
+  function curtain(a,b,label,brick=false) {
     const w=b-a, x=(a+b)/2
     occupy('wall',x,0,w,2.02,label)
-    box(0x916c52,x,.238,0,w,.476,2.02)
-    box(0x99795f,x,3.82,0,w,.17,1.9)
+    box(brick?0x524f50:0x916c52,x,.238,0,w,.476,2.02)
+    box(brick?0x636266:0x99795f,x,3.82,0,w,.17,1.9)
     for(const k of signs) {
-      quad([a,.46,k],[b,.46,k],[b,3.75,k*.84],[a,3.75,k*.84],clay,1.09,[a,b,-1,-4.29])
+      quad([a,.46,k],[b,.46,k],[b,3.75,k*.84],[a,3.75,k*.84],brick?0xb5ac9e:clay,1.09,brick?null:[a,b,-1,-4.29])
+      if(brick)bond(a,b,.47,3.74,k*1.007,k*.847)
       // 两层错缝包脚石，灰缝压在夯土墙脚，顶部女墙另有压顶、泄水口。
       const stones=Math.ceil(w/.63)
       for(let row=0;row<2;row++)for(let i=0;i<stones+row;i++){
         const l=a+Math.max(0,i-row*.5)*w/stones+.009,r=a+Math.min(stones,i+1-row*.5)*w/stones-.009
         const y=.238*row+.008
         quad([l,y,k*1.016],[r,y,k*1.016],[r,y+.222,k*1.016],[l,y+.222,k*1.016],
-          [0xb5987f,0xb49a84,0xc3a587,0xb99b7c][(i+row*3)%4])
+          (brick?[0x908b81,0x8c8880,0x938d83,0x95918b]:[0xb5987f,0xb49a84,0xc3a587,0xb99b7c])[(i+row*3)%4])
       }
-      box(0x87654b,x,3.71,k*.86,w,.074,.11)
-      box(0xd4ad83,x,3.785,k*.935,w,.087,.085)
-      for(let i=0;i<Math.ceil(w*4);i++) {
+      box(brick?0x575456:0x87654b,x,3.71,k*.86,w,.074,.11)
+      box(brick?0xa49e95:0xd4ad83,x,3.785,k*.935,w,.087,.085)
+      for(let i=0;!brick&&i<Math.ceil(w*4);i++) {
         const h=between(.57,3.6), l=between(.08,.54), x0=between(a,b-l)
         const face=(1.006-(h-.46)*.16/3.29)*k, dy=between(.045,.157)
         quad([x0,h,face],[x0+l,h,face],[x0+l*.85,h+dy,face-.008*k],[x0+.05,h+dy,face-.008*k],
@@ -451,7 +487,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       }
       // 版筑土层和冲蚀斑块顺着城墙斜面铺开，避免平铺纹理重复。
       const pore=(x,y)=>[x,y,k*(1.011-(y-.46)*.16/3.29)]
-      for(let i=0;i<Math.floor(w/2);i++) {
+      for(let i=0;!brick&&i<Math.floor(w/2);i++) {
         const x=a+.8+i*2, y=1.79+1.03*Math.sin(x*3.74)
         const size=.24+.16*Math.cos(x*5)
         for(let j=0;j<7;j++) {
@@ -462,12 +498,12 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
           quad(pore(x,y),edge(j*2*pi/7),edge((j+.5)*2*pi/7),edge((j+1)*2*pi/7),i%2?0xcc9e72:0xe1b787)
         }
       }
-      const n=Math.ceil(w/1.04)
+      const n=frame&&w<1.5?1:Math.ceil(w/1.04)
       for(let i=0;i<n;i++) {
         const u=a+(i+.5)*w/n
-        box(0xe1b687,u,4.115,k*.712,.65,.45,.359)
-        box(0x82624b,u,4.334,k*.712,.704,.06,.411)
-        box(0xb49773,u,4.384,k*.712,.748,.06,.45)
+        box(brick?0x868789:0xe1b687,u,4.115,k*.712,.65,.45,.359)
+        box(brick?0x4c4948:0x82624b,u,4.334,k*.712,.704,.06,.411)
+        box(brick?0x67676b:0xb49773,u,4.384,k*.712,.748,.06,.45)
         if(i%3===1){
           box(0x876a51,u,3.67,k*.958,.186,.09,.293)
           box(0x483924,u,3.683,k*1.107,.121,.05,.011)
@@ -475,14 +511,14 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       }
     }
   }
-  function cityGate(label) {
+  function cityGate(label,brick=false) {
     occupy('gate',0,0,6.8,3.46,label)
     const r=2, center=1.48, n=25, deep=1.54
     const arch=(u,r,z)=>[Math.cos(u)*r,center+Math.sin(u)*r,z]
     for(const k of signs) {
-      box(0xd9a878,k*2.7,1.94,0,1.4,3.88,deep*2)
-      box(0xbb906a,k*2.7,.241,0,1.42,.48,deep*2+.03)
-      banner(k*4.44,3.86,0,1.065)
+      box(brick?0x81817f:0xd9a878,k*2.7,1.94,0,1.4,3.88,deep*2)
+      box(brick?0x999388:0xbb906a,k*2.7,.241,0,1.42,.48,deep*2+.03)
+      if(!frame)banner(k*4.44,3.86,0,1.065)
       // 木门向内收在券洞两侧，门闩和铁钉不侵入大道。
       box(0x613d30,1.944*k,1.083,-.254,.091,2.08,1.79)
       for(let j=0;j<8;j++){
@@ -492,12 +528,15 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       }
       for(let j=0;j<4;j++)box(0x523b31,1.843*k,.298+j*.517,-.254,.06,.129,1.8)
       box(0x4e3c30,1.838*k,1.072,.618,.076,2.11,.074)
-      for(let i=0;i<6;i++)box(i%2?0xc39e76:0xb49071,2.165*k,(i+.5)*center/6,0,.335,center/6-.009,deep*2+.24)
+      for(let i=0;i<6;i++)box(brick?(i%2?0xb3a897:0xaca296):(i%2?0xc39e76:0xb49071),2.165*k,(i+.5)*center/6,0,.335,center/6-.009,deep*2+.24)
       for(const face of signs) {
         const z=face*(deep+.011)
-        quad([2*k,.494,z],[3.397*k,.494,z],[3.397*k,3.88,z],[2*k,3.88,z],clay,1.065,[2*k,3.4*k,-1,-4.386])
+        if(brick){
+          quad([2*k,.466,z],[3.397*k,.466,z],[3.397*k,3.88,z],[2*k,3.88,z],0xb5ac9e)
+          bond(k>0?2:-3.397,k>0?3.397:-2,.472,3.88,z+face*.009,z+face*.009)
+        }else quad([2*k,.494,z],[3.397*k,.494,z],[3.397*k,3.88,z],[2*k,3.88,z],clay,1.065,[2*k,3.4*k,-1,-4.386])
         for(let j=0;j<4;j++){
-          box(0xcaa780,3.186*k,.69+j*.39,1.565*face,j%2?.38:.51,.37,.072)
+          box(brick?0x918d85:0xcaa780,(frame?3.14:3.186)*k,.69+j*.39,1.565*face,j%2?.38:.51,.37,.072)
         }
         // 斜撑托起门灯，悬臂与墙体之间留出阴影。
         box(0x6a4935,2.78*k,2.53,face*1.621,.149,.697,.126)
@@ -515,23 +554,33 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       }
       for(const k of signs) {
         const a=arch(u,r,k*deep),b=arch(v,r,k*deep)
-        quad(a,b,[b[0],3.9,b[2]],[a[0],3.9,a[2]],0xdfb080,1,[a[0],b[0],-1,-4.4])
+        quad(a,b,[b[0],3.9,b[2]],[a[0],3.9,a[2]],brick?0x777675:0xdfb080,1,brick?null:[a[0],b[0],-1,-4.4])
         const z=k*(deep+.087)
         quad(arch(u,r-.01,z),arch(v,r-.01,z),arch(v,r+.32,z),
-          arch(u,r+.32,z),pick([0xb38c6a,0xcaa27b,0xc7a889]))
+          arch(u,r+.32,z),pick(brick?[0xb9ad9c,0xb3a898,0xc2b9ab]:[0xb38c6a,0xcaa27b,0xc7a889]))
         const seam=k*(deep+.094)
         quad(arch(u,r,seam),arch(u+.009,r,seam),arch(u+.009,r+.32,seam),
-          arch(u,r+.32,seam),0x82614e)
+          arch(u,r+.32,seam),brick?0x625d55:0x82614e)
         beam(0x674d3a,arch(u,r,z),arch(v,r,z),.047)
-        beam(0xb49273,arch(u,r+.327,z),arch(v,r+.327,z),.077)
-        beam(0x926f59,arch(u,r+.379,z),arch(v,r+.379,z),.033)
+        beam(brick?0x968f87:0xb49273,arch(u,r+.327,z),arch(v,r+.327,z),.077)
+        beam(brick?0x504e50:0x926f59,arch(u,r+.379,z),arch(v,r+.379,z),.033)
         // 拱券内沿封口，近看可见每块券石的厚度。
         quad(arch(u,r,z),arch(v,r,z),b,a,0x8c6e52)
       }
     }
+    if(!frame)gateTower(label)
+  }
+  function gateTower(label,brick=false) {
     box(ink,0,3.93,0,6.96,.162,3.45)
     house('gate',label,0,0,5.97,2.75,0,1,true,4.01)
     for(const k of signs)at(0,0,k===1?0:2,()=>{
+      if(brick){
+        box(0x9d3d2c,0,5.474,1.604,6.34,.14,.123)
+        for(const x of [-3,-2,-1,1,2,3]){
+          box(0x963c2c,x,4.765,1.611,.121,1.46,.142)
+          box(gold,x,5.343,1.615,.145,.049,.158)
+        }
+      }
       box(0x523d30,0,3.989,1.743,2.52,.687,.122)
       box(0xaf8047,0,3.988,1.811,2.399,.606,.03)
       for(const s of signs) {
@@ -542,6 +591,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       for(const s of signs)lantern(2.39*s,5.13,1.566,.155)
     })
   }
+  function classicWalls() {
   for(let i=0;i<4;i++) {
     const side='南东北西'[i], span=i%2?20:24
     at(sin[i]*(i%2?24:20),cos[i]*(i%2?24:20),i,()=>{
@@ -566,6 +616,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     house('wall','南门敌楼',x,20,2.323,1.77,0,1,false,4.44)
   }
 
+  }
   // 主街铺错缝石板，支巷用浅色碾土。通行带为两街轴线两侧各 1.35。
   function road(label,x,z,w,d,stoneRoad=false,kind='road') {
     occupy(kind,x,z,w,d,label)
@@ -582,11 +633,13 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       }
     }
   }
+  function classicStreets() {
   road('南北大街',0,0,4,36.54,true)
   for(const k of signs) {
     road('东西大街',k*12.135,0,20.27,4,true)
     at(0,k*19.635,0,()=>road('城门石道',0,0,3.98,2.73,true))
     at(k*23.635,0,1,()=>road('城门石道',0,0,3.98,2.73,true))
+  }
   }
   function fence(kind,label,x,z,w,side=0,h=.97) {
     at(x,z,side,()=>{
@@ -628,6 +681,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     }
   }
 
+  function classicCourt() {
   // 县衙正门、两厢、甬道、正堂。
   court('yamen','县衙院墙',-8,-9.8,9.8,12,3.6)
   house('yamen','河西县衙',-8,-12.9,6.7,3.2,0,1,true)
@@ -676,6 +730,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     ball(0xa23721,.133,.855,.216,.084,.09)
   })
 
+  }
   // 五层八角塔。每层收分，逐面挑出檐口与悬铃。
   function pagoda(x,z) {
     at(x,z,0,()=>{
@@ -732,6 +787,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
       ball(0xd5ac66,0,y+1.633,0,.179,.282)
     })
   }
+  function classicBlocks() {
   court('temple','慈恩寺院墙',15,-12.1,13.5,11.84,2.32)
   pagoda(15,-11)
   house('temple','慈恩寺',15,-16,6.21,2.47,0,1,true)
@@ -838,6 +894,18 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     [-4.615,-17.041,1.062],[-10.056,-17.086,.853],[-14.348,-4.86,.657],
     [6.431,-6.226,.594],[6.306,-14.238,.654],[21.708,-5.924,.624]])tree(x,z,s)
 
+  }
+  if(districts){
+    districts({parcel,at,box,ball,beam,quad,paving,plaque,lantern,banner,jar,leaf,house,curtain,bond,cityGate,gateTower,
+      fence,stairs,pagoda,lattice,signs,ink,wood,pine,clay,stone,slate,red,
+      reseed:value=>{seed=value}})
+  }else{
+    classicWalls()
+    classicStreets()
+    classicCourt()
+    classicBlocks()
+  }
+
   // 合批输出。静态表面以顶点色入画，木构以实例色入画。
   for(const [geo,rows] of batches) {
     const mesh=new T.InstancedMesh(geo,base,rows.length)
@@ -855,7 +923,7 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
   scene.add(new T.Mesh(surfaces,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})))
 
   // 一张匾额图集供所有门楼、商号使用，离线时取系统字库。
-  if(typeof document!=='undefined') {
+  if(signsList.length&&typeof document!=='undefined') {
     const atlas=document.createElement('canvas')
     atlas.width=1024; atlas.height=64*Math.ceil(signsList.length/4)
     const ctx=atlas.getContext('2d'), points=[],uv=[]
@@ -890,9 +958,9 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
     vertexShader:'uniform float px; attribute vec3 tint; attribute float diameter; varying vec3 pigment; void main(){pigment=tint; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_PointSize=max(1.,diameter*px);}',
     fragmentShader:'varying vec3 pigment; void main(){vec2 p=gl_PointCoord-.5; if(abs(p.x+.34*p.y)+abs(p.y)*.78>.46)discard; gl_FragColor=vec4(pigment,1.);}'
   })
-  scene.add(new T.Points(leaves,leafInk))
+  if(leafPositions.length)scene.add(new T.Points(leaves,leafInk))
 
-  const cloth=new T.BufferGeometry(), count=12, index=[]
+  const cloth=new T.BufferGeometry(), count=12, index=[], vtx=new T.Vector3()
   const position=new T.BufferAttribute(new Float32Array(flags.length*(count+1)*3*3),3)
   position.setUsage(T.DynamicDrawUsage)
   cloth.setAttribute('position',position)
@@ -905,11 +973,11 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
   cloth.setIndex(index)
   const flagMesh=new T.Mesh(cloth,new T.MeshBasicMaterial({color:0xb93922,side:T.DoubleSide}))
   flagMesh.frustumCulled=false
-  scene.add(flagMesh)
+  if(flags.length)scene.add(flagMesh)
   function animate(seconds,pixelsPerUnit) {
     leafInk.uniforms.px.value=pixelsPerUnit
     let j=0
-    for(const {base:[x,y,z],s} of flags) {
+    for(const {base:[x,y,z],s,frame} of flags) {
       for(let i=0;i<=count;i++) {
         const u=i/count, v=seconds*3.1-u*6.8+x*.19+z*.147
         const dy=s*u*(.105*Math.sin(v)-.038), dz=s*u*.257*Math.cos(v)
@@ -917,6 +985,10 @@ window.makeCountyTown = function makeCountyTown(T, scene, mark) {
         position.setXYZ(j++,x+length,y+dy,z+dz)
         position.setXYZ(j++,x+length-.34*s*u**3,y+dy-.5*height,z+dz+.067*u*s)
         position.setXYZ(j++,x+length*.976,y+dy-height,z+dz-.032)
+        if(frame)for(let k=j-3;k<j;k++){
+          vtx.fromBufferAttribute(position,k).applyMatrix4(frame)
+          position.setXYZ(k,vtx.x,vtx.y,vtx.z)
+        }
       }
     }
     position.needsUpdate=true

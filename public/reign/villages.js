@@ -7,9 +7,16 @@
     willow:{name:'柳湾村',x:17,z:47},bridge:{name:'桥头村',x:49,z:-12},
     spring:{name:'榆泉村',x:-43,z:-28},city:{name:'县城老坊',x:0,z:0}
   };
+  const districtsOf=s=>{
+    const list=s?.mapLayout?.villages;
+    if(!Array.isArray(list)||!list.length)return {...districts};
+    const out={city:{...districts.city}};
+    for(const v of list)out[v.id]={name:v.name,x:v.x,z:v.z};
+    return out;
+  };
+  const boundsOf=s=>{const b=s?.map?.bounds||s?.mapLayout?.bounds;return {x:b?.halfX??b?.x??68,z:b?.halfZ??b?.z??55}};
   const main=id=>id<=24?'willow':id<=42||id>96?'bridge':'spring';
   const busy=s=>s.day>=121&&s.day<=150||s.day>=241&&s.day<=270;
-  const key=(x,z)=>(z+56)*139+x+69;
   function note(s,r,text){
     r.history.push({year:s.year,day:s.day,text});
     if(r.history.length>20)r.history.shift();
@@ -21,7 +28,8 @@
   }
   function init(s,model,ground){
     if(!s.domains||s.villages)return;
-    const v=s.villages={last:s.turn-1,homes:{...districts},routes:{},schools:[],moves:0,returns:0,
+    const b=boundsOf(s);
+    const v=s.villages={last:s.turn-1,homes:districtsOf(s),routes:{},schools:[],moves:0,returns:0,
       reserve:0,spent:0,aid:0,earned:0,fees:0,graduates:0,auto:false,events:[],rows:[],titles:s.tenure.history.length};
     for(const f of s.families){
       const surname=f.name[0],id=f.id;
@@ -32,7 +40,7 @@
         sick:0,displaced:false,debt:0,lost:false,relief:0});
     }
     // 口分田以原田号为准。田户另持的可营造附田才随补偿、换地而增减。
-    for(let z=-55;z<=55;z++)for(let x=-68;x<=68;x++){
+    for(let z=-b.z;z<=b.z;z++)for(let x=-b.x;x<=b.x;x++){
       const c=ReignTenure.cell(s,x,z);
       if(c.kind==='family'&&!c.private&&v.rows[c.id-1]&&c.ground!=='field')v.rows[c.id-1].extra++;
     }
@@ -55,8 +63,10 @@
 
   // 跨村路程在地籍变动时重算。官道一步，田埂两步，河上只能过桥。
   function routes(s,items,model,ground){
-    const v=s.villages,grid=new Uint8Array(139*113),steps=[1,-1,139,-139];
-    for(let z=-55;z<=55;z++)for(let x=-68;x<=68;x++){
+    const b=boundsOf(s),stride=2*b.x+3,rows=2*b.z+3;
+    const key=(x,z)=>(z+b.z+1)*stride+x+b.x+1;
+    const v=s.villages,grid=new Uint8Array(stride*rows),steps=[1,-1,stride,-stride];
+    for(let z=-b.z;z<=b.z;z++)for(let x=-b.x;x<=b.x;x++){
       const k=model.at(x,z)?.tool||ground(x,z);
       grid[key(x,z)]=!k||k==='field'||k==='tree'||k==='pasture'?2:
         k==='road'||k==='bridge'||k==='gate'?1:0;
@@ -68,21 +78,23 @@
       places[id]=p;
       v.schools.push({id,x:p.x,z:p.z,name:(p.tool==='school'?'乡学':'州学')+'夜课',tool:p.tool});
     }
+    const maxStep=s.map?450:300;
     v.routes={};
     for(const [name,start] of Object.entries(v.homes)){
-      const dist=new Int16Array(grid.length).fill(999),queue=Array.from({length:301},()=>[]);
+      const dist=new Int16Array(grid.length).fill(999),queue=Array.from({length:maxStep+1},()=>[]);
       function edge(p){
-        const a=(p.w||1)>>1,b=(p.d||1)>>1,list=[];
-        for(let x=p.x-a-1;x<=p.x+a+1;x++)for(let z=p.z-b-1;z<=p.z+b+1;z++)
-          if(grid[key(x,z)])list.push(key(x,z));
+        const a=(p.w||1)>>1,d=(p.d||1)>>1,list=[];
+        for(let x=Math.max(-b.x,p.x-a-1);x<=Math.min(b.x,p.x+a+1);x++)
+          for(let z=Math.max(-b.z,p.z-d-1);z<=Math.min(b.z,p.z+d+1);z++)
+            if(grid[key(x,z)])list.push(key(x,z));
         return list;
       }
       for(const i of edge(start)){dist[i]=0;queue[0].push(i)}
-      for(let t=0;t<299;t++)for(const i of queue[t]){
+      for(let t=0;t<maxStep-1;t++)for(const i of queue[t]){
         if(t!==dist[i])continue;
         for(const step of steps){
           const k=i+step,n=t+grid[k];
-          if(grid[k]&&n<dist[k]){dist[k]=n;queue[n].push(k)}
+          if(grid[k]&&n<dist[k]&&n<=maxStep){dist[k]=n;queue[n].push(k)}
         }
       }
       v.routes[name]={};
@@ -267,7 +279,7 @@
       pick('house',r.id===1?120:r.id-1,'上一户')+pick('house',r.id===120?1:r.id+1,'下一户')+jump('watershed','看水土灾情'));
     const dist=v.routes[r.home].city;
     const family=card(f.name+'家 · '+home.name,
-      line(locate(r.address.x,r.address.z,'看住所')+locate(...ReignWatershed.coords[f.field-1],'去第 '+f.field+' 田'))+
+      line(locate(r.address.x,r.address.z,'看住所')+locate(...ReignWatershed.coordsOf(s)[f.field-1],'去第 '+f.field+' 田'))+
       '<p>家银 '+f.money.toFixed(2)+' 两　存粮 '+f.grain.toFixed(2)+' 石　年收 '+f.harvest+' 石</p>'+
       '<p>户主 '+f.name+' · '+(r.displaced?'避灾离田':r.sick?'养病':r.fallow?'原田待耕':'在田劳作')+'　'+(f.water?'有水':'缺水')+'</p>'+almanac(s)+
       text('口分田一份，另有附田 '+r.extra+' 格。'+(r.debt?'赈贷欠粮 '+r.debt+' 石。':'')+

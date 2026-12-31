@@ -4,48 +4,86 @@
 function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
   const base=document.createElement('canvas');
   const W=base.width=1200,H=base.height=880;
-  const px=x=>W/2+x*8, pz=z=>H/2+z*8;
+  const bOf=()=>{
+    const b=terrain.bounds;
+    return {x:b?.halfX??b?.x??68,z:b?.halfZ??b?.z??55};
+  };
+  const scaleOf=()=>{
+    if(!terrain.isV3)return {kx:8,kz:8,sx:150,sz:110};
+    const b=bOf();
+    const kx=W/(b.x*2+12),kz=H/(b.z*2+12);
+    const k=Math.min(kx,kz);
+    return {kx:k,kz:k,sx:W/k,sz:H/k};
+  };
+  const px=x=>W/2+x*scaleOf().kx, pz=z=>H/2+z*scaleOf().kz;
   const ctx=base.getContext('2d');
   const tones={
     road:'#e8d1a5',gate:'#9a4429',wall:'#544632',field:'#b6af68',pasture:'#b9b479',
     canal:'#57877a',river:'#609891',bridge:'#7b5734',tree:'#7d844b',rock:'#b59a77',
-    pond:'#699a99',hut:'#a58251',ruin:'#ae8569',tent:'#eff3dc',stall:'#b3553d'
+    pond:'#699a99',hut:'#a58251',ruin:'#ae8569',tent:'#eff3dc',stall:'#b3553d',
+    beacon:'#9c5138',hill:'#9c8870',cliff:'#85725e'
   };
-  const rank=k=>['pasture','field','road','river','canal','bridge','tree','wall','gate'].indexOf(k);
+  const rank=k=>['pasture','field','road','river','canal','bridge','tree','rock','hill','cliff','beacon','wall','gate'].indexOf(k);
   function sync(items) {
     const marks=[...terrain.marks].sort((a,b)=>(rank(a.kind)<0?6:rank(a.kind))-(rank(b.kind)<0?6:rank(b.kind)));
-    ctx.fillStyle='#dcc59a';ctx.fillRect(0,0,W,H);
-    // 地形晕染、山势和农田纹理。
-    for(let i=0;i<130;i++){
-      const x=i*193%W,z=i*373%H;
-      ctx.fillStyle=i%3?'#ffefbd33':'#89744111';
-      ctx.beginPath();ctx.ellipse(x,z,87,34,-.3,0,Math.PI*2);ctx.fill();
-    }
-    for(let i=0;i<72;i++){
-      const x=i*79%W,z=(i%3?0:H-10)+Math.sin(i*19)*42;
-      ctx.strokeStyle='#8a705855';ctx.lineWidth=3;
-      ctx.beginPath();ctx.moveTo(x-26,z+35);ctx.quadraticCurveTo(x,z-24,x+23,z+35);ctx.stroke();
+    const layout=terrain.isV3?terrain.countyMap:null;
+    const {kx,kz}=scaleOf();
+    ctx.fillStyle=layout?.biome?.palette?.base||'#dcc59a';ctx.fillRect(0,0,W,H);
+    if(layout){
+      const b=bOf(),step=2;
+      for(let z=-b.z;z<=b.z;z+=step)for(let x=-b.x;x<=b.x;x+=step){
+        const t=layout.tierAt(x,z);
+        if(t===1)ctx.fillStyle=layout.biome.palette.low+'88';
+        else if(t===3)ctx.fillStyle=layout.biome.palette.high+'88';
+        else if(t>=4)ctx.fillStyle=layout.biome.palette.cliff+'c8';
+        else continue;
+        ctx.fillRect(px(x-step/2),pz(z-step/2),step*kx+.6,step*kz+.6);
+      }
+    }else{
+      // 地形晕染、山势和农田纹理。
+      for(let i=0;i<130;i++){
+        const x=i*193%W,z=i*373%H;
+        ctx.fillStyle=i%3?'#ffefbd33':'#89744111';
+        ctx.beginPath();ctx.ellipse(x,z,87,34,-.3,0,Math.PI*2);ctx.fill();
+      }
+      for(let i=0;i<72;i++){
+        const x=i*79%W,z=(i%3?0:H-10)+Math.sin(i*19)*42;
+        ctx.strokeStyle='#8a705855';ctx.lineWidth=3;
+        ctx.beginPath();ctx.moveTo(x-26,z+35);ctx.quadraticCurveTo(x,z-24,x+23,z+35);ctx.stroke();
+      }
     }
     for(const {kind,x,z,w,d} of marks) {
       ctx.fillStyle=tones[kind]||'#856b4f';
       if(kind==='tree') {
-        ctx.beginPath();ctx.arc(px(x),pz(z),6,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.arc(px(x),pz(z),Math.max(3,kx*.75),0,Math.PI*2);ctx.fill();
       } else {
-        ctx.fillRect(px(x-w/2),pz(z-d/2),w*8+.6,d*8+.6);
+        ctx.fillRect(px(x-w/2),pz(z-d/2),w*kx+.6,d*kz+.6);
         if(kind==='road'||kind==='field') {
           ctx.strokeStyle=kind==='road'?'#b89b70':'#938545';ctx.lineWidth=1.8;
-          ctx.strokeRect(px(x-w/2),pz(z-d/2),w*8,d*8);
+          ctx.strokeRect(px(x-w/2),pz(z-d/2),w*kx,d*kz);
         }
       }
     }
     ctx.fillStyle='#b53c27';
-    for(const {x,z,w,d} of items)ctx.fillRect(px(x-w/2),pz(z-d/2),w*8,d*8);
+    for(const {x,z,w,d} of items)ctx.fillRect(px(x-w/2),pz(z-d/2),w*kx,d*kz);
   }
 
+  let layerData=null;
+  function setLayer(data){layerData=data||null}
   function drawMap(canvas,full=false) {
     const g=canvas.getContext('2d');
     g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
     g.drawImage(base,0,0);
+    if(layerData&&layerData.layerId&&globalThis.countyMapLayers?.drawMini){
+      const b=bOf(),sc=scaleOf();
+      const minX=Math.floor(-b.x),maxX=Math.floor(b.x);
+      const minZ=Math.floor(-b.z),maxZ=Math.floor(b.z);
+      const bw=maxX-minX+1,bh=maxZ-minZ+1;
+      g.save();
+      g.translate(px(minX-.5),pz(minZ-.5));
+      globalThis.countyMapLayers.drawMini(g,{minX,maxX,minZ,maxZ},bw*sc.kx,bh*sc.kz,layerData);
+      g.restore();
+    }
     const {x,z}=cam.view;
     g.fillStyle='#fffae930';g.lineWidth=full?4:9;g.strokeStyle='#aa3e26';g.beginPath();
     for(const [u,v] of [[0,0],[innerWidth,0],[innerWidth,innerHeight],[0,innerHeight]]){
@@ -65,9 +103,9 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
     g.beginPath();g.arc(px(x),pz(z),full?11:17,0,Math.PI*2);g.fill();g.stroke();
   }
   function jump(e) {
-    const r=e.target.getBoundingClientRect();
-    const x=Math.max(-68,Math.min(68,((e.clientX-r.x)/r.width-.5)*150));
-    const z=((e.clientY-r.y)/r.height-.5)*110;
+    const r=e.target.getBoundingClientRect(),b=bOf(),sc=scaleOf();
+    const x=Math.max(-b.x,Math.min(b.x,((e.clientX-r.x)/r.width-.5)*sc.sx));
+    const z=Math.max(-b.z,Math.min(b.z,((e.clientY-r.y)/r.height-.5)*sc.sz));
     fly(['',x,z,Math.min(cam.view.size,26)]);
   }
   mini.onclick=jump;
@@ -89,11 +127,15 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
       overlay.width=Math.round(innerWidth*ratio);overlay.height=Math.round(innerHeight*ratio);
     }
     g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,innerWidth,innerHeight);
+    if(layerData&&layerData.layerId&&globalThis.countyMapLayers?.drawOverlay){
+      globalThis.countyMapLayers.drawOverlay(g,cam,layerData,{width:innerWidth,height:innerHeight,alpha:0.42});
+    }
     if(tool) {
       if(cam.scale()>10){
+        const b=bOf();
         g.beginPath();
-        for(let x=-68.5;x<=68.5;x++)line(x,-55.5,x,55.5);
-        for(let z=-55.5;z<=55.5;z++)line(-68.5,z,68.5,z);
+        for(let x=-b.x-.5;x<=b.x+.5;x++)line(x,-b.z-.5,x,b.z+.5);
+        for(let z=-b.z-.5;z<=b.z+.5;z++)line(-b.x-.5,z,b.x+.5,z);
         g.lineWidth=1;g.strokeStyle='#4432193b';g.stroke();
       }
       g.lineWidth=1.7;
@@ -121,11 +163,11 @@ function countyAtlas(terrain,cam,mini,overlay,fly,software=false) {
     }
     drawMap(mini);
   }
-  return {sync,draw,full,resetOverlay};
+  return {sync,draw,full,resetOverlay,setLayer,bounds:bOf,scale:scaleOf};
 }
 
-function countyDistrict(view){
-  if(view.size>78)return '河西全境';
+function countyDistrict(view,terrain){
+  if(view.size>78)return terrain?.isV3?terrain.countyMap.biome.name+'全境':'河西全境';
   if(view.size>36&&Math.hypot(view.x,view.z)<15)return sights.city[0];
   let caption='',best=8;
   for(const [k,[name,x,z]] of Object.entries(sights)){
@@ -135,7 +177,10 @@ function countyDistrict(view){
   }
   if(caption)return caption;
   if(Math.abs(view.x)<25&&Math.abs(view.z)<21)return sights.city[0];
-  if(Math.abs(view.x-36)<5)return '祁连河';
+  if(terrain?.isV3&&terrain.countyMap){
+    const rx=terrain.countyMap.riverX(view.z);
+    if(Math.abs(view.x-rx)<5)return '祁连河';
+  }else if(Math.abs(view.x-36)<5)return '祁连河';
   if(Math.abs(view.x)>Math.abs(view.z))return view.x>0?'东郊':'西郊';
   return view.z>0?'南郊':'北郊';
 }

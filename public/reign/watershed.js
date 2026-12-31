@@ -3,6 +3,7 @@
   'use strict';
   const coords=[[9,43],[50,47],[56,47],[63,47],[54,9],[62,9],[54,18],[62,18],
     [9,-40],[16,-40],[24,-40],[9,-33],[16,-33],[24,-33],[47,27],[55,27],[62,27]];
+  const coordsOf=s=>s?.mapLayout?.fields?s.mapLayout.fields.slice().sort((a,b)=>(a.fieldId||0)-(b.fieldId||0)).map(f=>[f.x,f.z]):coords;
   const areas={willow:'柳湾',bridge:'桥头',other:'东渠沿岸'};
   const weather={clear:'天晴',dry:'春旱',sand:'风沙',flood:'东岸汛灾',plague:'夏疫',frost:'早霜'};
   const crops={wheat:'麦',millet:'粟',bean:'豆'};
@@ -22,24 +23,25 @@
   }
   function init(s,model,ground){
     if(!s.domains||s.watershed)return;
+    const fieldCoords=coordsOf(s);
     const w=s.watershed={year:s.year,last:s.turn-1,weather:current(s)==='dry'?'dry':'clear',flood:0,sick:0,wet:[],
       health:{treated:0,lost:0,placed:0},sheltered:0,bank:false,clinicAt:0,groundwater:48,pump:null,
       regions:{},priority:0,delivery:null,dispatched:0,arrived:0,paidBack:0,checks:[],events:[],
-      fields:coords.map(([x,z],i)=>({id:i+1,x,z,crop:'wheat',soil:86+i%5*2,salt:6+i%4*3,
+      fields:fieldCoords.map(([x,z],i)=>({id:i+1,x,z,crop:'wheat',soil:86+i%5*2,salt:6+i%4*3,
         wet:0,dry:0,bad:0,drained:0}))};
     for(const id of Object.keys(areas))w.regions[id]={open:true,trust:65,pressure:0,request:'',heard:0,aid:0};
     sync(s,model,ground);
   }
-  function nearest(x,z){
+  function nearest(x,z,list=coords){
     let id=1,d=Infinity;
-    coords.forEach(([u,v],i)=>{
+    list.forEach(([u,v],i)=>{
       const n=(x-u)**2+(z-v)**2;
       if(n<d){d=n;id=i+1}
     });
     return id;
   }
   // 桥下的渠段保留。只从河面或原有引水渠出发，连到田埂才有灌溉收益。
-  function network(items,ground){
+  function network(items,ground,list=coords){
     const lines=new Map(),queue=[],found=new Set(),fed=new Set();
     for(const p of items){
       if(p.tool==='canal')lines.set(key(p.x,p.z),p);
@@ -54,7 +56,7 @@
     for(const p of queue)for(const [dx,dz] of steps){
       const x=p.x+dx,z=p.z+dz,next=lines.get(key(x,z));
       if(next)visit(next);
-      if(ground(x,z)==='field')fed.add(nearest(x,z));
+      if(ground(x,z)==='field')fed.add(nearest(x,z,list));
     }
     return {length:lines.size,connected:queue.length,fields:[...fed].sort((a,b)=>a-b),
       cells:Array.from(lines.values(),p=>[p.x,p.z,found.has(key(p.x,p.z))])};
@@ -64,7 +66,7 @@
     if(!w)return;
     const old=cache.get(s),items=model.items();
     if(!old||old.length!==items.length||!old.every((item,i)=>item===items[i])){
-      cache.set(s,items);w.network=network(items,ground);
+      cache.set(s,items);w.network=network(items,ground,coordsOf(s));
     }
     ReignWater.refresh(s);ReignEconomy.irrigate(s);
   }
@@ -311,22 +313,25 @@
     return weather[w.weather]+' · 获水 '+s.irrigated+' 户 · 告病 '+w.sick+' 户';
   }
   // 以所查田为中心横切一段河谷。岸线、渠格、田号来自与营造共用的地籍。
-  function map(p,net,ground,register){
+  function map(p,net,ground,register,s){
     if(!ground)return '';
     const ink={river:'#639895',canal:'#367f82',bridge:'#9e7250',field:'#bbae79',
       road:'#efe3c5',house:'#b68764',tree:'#8d9d66'};
-    const paths={},top=Math.min(32,Math.max(-55,p.z-11));
-    for(let z=top;z<top+24;z++)for(let x=1;x<=68;x++){
+    const list=coordsOf(s),b=s?.mapLayout?.bounds;
+    const left=b?Math.max(-b.halfX,Math.min(b.halfX-67,p.x-34)):1;
+    const top=b?Math.min(b.halfZ-23,Math.max(-b.halfZ,p.z-11)):Math.min(32,Math.max(-55,p.z-11));
+    const paths={};
+    for(let z=top;z<top+24;z++)for(let x=left;x<left+68;x++){
       const k=ground(x,z);
-      if(ink[k])paths[k]=(paths[k]||'')+'M'+(x-1)*6+' '+((z-top)*6+3)+'h6';
+      if(ink[k])paths[k]=(paths[k]||'')+'M'+(x-left)*6+' '+((z-top)*6+3)+'h6';
     }
     const base=Object.entries(paths).map(([k,d])=>'<path stroke="'+ink[k]+'" stroke-width="6.2" d="'+d+'"/>').join('');
-    const canals=net.cells.map(([x,z,on])=>'<rect x="'+(x-1)*6+'" y="'+(z-top)*6+
+    const canals=net.cells.map(([x,z,on])=>'<rect x="'+(x-left)*6+'" y="'+(z-top)*6+
       '" width="6" height="6" fill="'+(on?'#174e60':'#ad5845')+'"/>').join('');
-    const fields=coords.map(([x,z],i)=>{
+    const fields=list.map(([x,z],i)=>{
       const r=register[i];
-      if(z<top+1||z>top+22)return '';
-      return '<g transform="translate('+(x*6-3)+' '+((z-top)*6+3)+')">'+
+      if(x<left||x>left+67||z<top+1||z>top+22)return '';
+      return '<g transform="translate('+((x-left)*6+3)+' '+((z-top)*6+3)+')">'+
         '<circle r="10" stroke="'+(p.id===i+1?'#a3341f':'#f9e6bf')+'" stroke-width="'+(p.id===i+1?3:1)+
         '" fill="'+(r.water?'#245755':'#87633a')+'"/><text y="4" fill="#fff9dd">'+(i+1)+'</text></g>';
     }).join('');
@@ -359,7 +364,7 @@
         (w.pump&&s.turn<w.pump.end?'第 '+w.pump.field+' 田井灌余 '+(w.pump.end-s.turn)+' 日。':'')));
     const net=w.network;
     const canals=card('支渠勘验 · '+net.connected+' / '+net.length+' 格连源',
-      map(p,net,ground,register)+
+      map(p,net,ground,register,s)+
       note('朱圈为所查田，绿签为有水田。自建渠深青为通、赭红为断。可沿南 45，从东 38 至东 46 连铺九格渠，接祁连河到柳湾第二田。')+
       line(locate(50,42,'看柳湾引水渠')+locate(36,-34,'看北河滩'))+
       note(net.fields.length?'可补水田号 '+net.fields.join('、')+'，每田最多增灌两户。':'尚无自建渠抵田。')+
@@ -394,5 +399,5 @@
     return head+'<div class="dm-grid"><div>'+intake+soil+canals+'</div><div>'+hospital+relief+
       card('水吏呈报',note(w.events.slice(0,4).join('<br>')||'尚无灾报。'))+'</div></div>';
   }
-  root.ReignWatershed={init,sync,allocate,daily,newYear,act,render,summary,factor,network,coords};
+  root.ReignWatershed={init,sync,allocate,daily,newYear,act,render,summary,factor,network,coords,coordsOf};
 })(globalThis);

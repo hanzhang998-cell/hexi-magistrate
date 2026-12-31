@@ -34,9 +34,13 @@
   const isWater = kind => kind === 'river' || kind === 'canal';
   const canCover = (upper, lower) => upper === 'gate' ? lower === 'road' || lower === 'wall' :
     upper === 'bridge' && lower === 'canal';
-  const inCounty = (x,z) => Math.abs(x) <= 68 && Math.abs(z) <= 55;
-  const key = (x,z) => (z + 55) * 137 + x + 68;
-  const position = (x,z) => Number.isInteger(x) && Number.isInteger(z) && inCounty(x,z);
+
+  function boundsOf(terrainAt) {
+    const b = terrainAt?.bounds;
+    const x = b ? (b.halfX ?? b.x ?? 68) : 68;
+    const z = b ? (b.halfZ ?? b.z ?? 55) : 55;
+    return { x, z, w: x * 2 + 1, d: z * 2 + 1 };
+  }
 
   function eachCell(item, visit) {
     const dx = (item.w-1)/2, dz = (item.d-1)/2;
@@ -49,12 +53,18 @@
   }
 
   function create(terrainAt) {
+    // 动态边界只在 V3 全县图下改变；经典与 V2 仍为 137×111。
+    const bounds = () => boundsOf(terrainAt);
+    const inCounty = (x,z) => { const b = bounds(); return Math.abs(x) <= b.x && Math.abs(z) <= b.z; };
+    const key = (x,z) => { const b = bounds(); return (z + b.z) * b.w + x + b.x; };
+    const position = (x,z) => Number.isInteger(x) && Number.isInteger(z) && inCounty(x,z);
     // 一座建筑只保留一份不可变记录。覆盖层随建筑一同进入历史快照。
     let cells = new Map(), buildings = new Set();
     const at = (x,z) => position(x,z) ? cells.get(key(x,z)) || null : null;
     const items = () => Array.from(buildings);
 
     function plan(tool, x, z, rotation = 0) {
+      const b = bounds();
       const type = typeof tool === 'string' && Object.hasOwn(tools,tool) ? tools[tool] : null;
       const rotated = Number.isInteger(rotation) && rotation % 2 === 1;
       const w = type ? (rotated ? type.d : type.w) : 1;
@@ -63,18 +73,25 @@
       const fail = reason => ({ ...result, reason });
       if (!type) return fail('请先选择营造项目');
       if (!Number.isInteger(rotation) || rotation < 0 || rotation > 3) return fail('朝向无效');
-      if (!position(x,z) || Math.abs(x)+(w-1)/2 > 68 || Math.abs(z)+(d-1)/2 > 55) return fail('超出本县营造范围');
+      if (!position(x,z) || Math.abs(x)+(w-1)/2 > b.x || Math.abs(z)+(d-1)/2 > b.z) return fail('超出本县营造范围');
       if (tool === 'erase') {
         const target = at(x,z);
         if (!target) return fail('此处没有自建地物');
         return { ...result, ok:true, x:target.x, z:target.z, w:target.w, d:target.d, rotation:target.rotation };
       }
 
+      if (terrainAt?.isV3 && terrainAt?.slopeOk && !['road','canal','bridge','wall','gate'].includes(tool)) {
+        if (!terrainAt.slopeOk(x, z, w, d)) return fail('地势陡峭，请择平缓台地');
+      }
       const clear = eachCell(result, (cx,cz) => {
         const old = at(cx,cz), ground = terrainAt(cx,cz);
-        if (old && !canCover(tool,old.tool)) result.reason = '已有' + tools[old.tool].name + '，请先拆除';
+        if (terrainAt?.isV3 && terrainAt?.tierAt && terrainAt.tierAt(cx,cz) >= 4 && tool !== 'bridge') {
+          result.reason = '此处山势险峻，无法营建';
+        } else if (old && !canCover(tool,old.tool)) result.reason = '已有' + tools[old.tool].name + '，请先拆除';
         else if (tool === 'bridge') {
           if (!old && !isWater(ground)) result.reason = '木桥只能架在河道或水渠上';
+        } else if (tool === 'gate' && terrainAt?.isV3 && ground === 'road') {
+          return true;
         } else if (ground != null) result.reason = isWater(ground) ? '此处有水，请改架木桥' : '请避开原有地物';
         return !result.reason;
       });
@@ -114,7 +131,8 @@
 
     // 用相同规则在临时索引上重建。拒绝越界、重叠和伪造的下层，失败时保留当前城市。
     function restore(records) {
-      if (!Array.isArray(records) || records.length > 137*111) return false;
+      const b = bounds();
+      if (!Array.isArray(records) || records.length > b.w * b.d) return false;
       const next = create(terrainAt);
       function check(item) {
         if (!item || !Number.isInteger(item.rotation) || item.rotation < 0 || item.rotation > 3 ||
@@ -144,7 +162,7 @@
       next.items().forEach(add);
       return true;
     }
-    return { plan, apply, at, items, restore };
+    return { plan, apply, at, items, restore, get bounds() { return bounds(); } };
   }
 
   // 每种外观只生成一份顶点着色的几何体，多座同类建筑复用实例矩阵。
@@ -172,6 +190,11 @@
     function triangle(c,a,b,d,light=1) {
       color.set(c).multiplyScalar(light);
       for(const p of [a,b,d])vertex(...p);
+    }
+    // 夯土立面写入 course.y < 0，使同一三角形顶点符号一致并衔接县域晕染着色器。
+    function adobeQuad(c,a,b,d,e,light=1) {
+      color.set(c).multiplyScalar(light);
+      for (const p of [a,b,d,d,e,a]) vertex(p[0],p[1],p[2],p[3]??p[0],-1-p[1]);
     }
     function part(geo,c,x,y,z,w,h,d,axis) {
       pose.position.set(x,y,z);
@@ -227,7 +250,30 @@
       part(post,0x77412d,x,y+.847*s,z,.49*s,.135*s,.49*s);
       part(post,0x48332a,x,y+.922*s,z,.347*s,.023*s,.347*s);
     }
+    const propCtx = {
+      ink:0x473c36, dark, wood, oak:0xae7950, clay:0xd09f6c, pale:0xedd2a8, paper:0xf5e1b8,
+      teal:0x477a77, blue:0x526974, red:0xa04530, brick:0xa44931, amber, gold:0xcfa04c,
+      stone:rock, ash:0xc7b196, rope:0xd1af72, slate:0x565961,
+      box:(c,x,y,z,w,h,d,axis)=>{ if(w>1e-4&&h>1e-4&&d>1e-4) box(c,x,y,z,w,h,d,axis); },
+      ball:(c,x,y,z,w,h,d=w)=>{ if(w>1e-4&&h>1e-4&&d>1e-4) ball(c,x,y,z,w,h,d); },
+      cylinder:(c,x,y,z,w,h,d=w,axis)=>{ if(w>1e-4&&h>1e-4&&d>1e-4) part(post,c,x,y,z,w,h,d,axis); },
+      beam:(c,a,b,r)=>{
+        const axis=new T.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+        const len=axis.length();
+        if(len<1e-4||r<1e-4)return;
+        part(post,c,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,len,r,axis.normalize());
+      },
+      panel:(c,x,y,z,w,h)=>{ if(w>1e-4&&h>1e-4) panel(c,x,y,z,w,h); },
+      urn
+    };
 
+    // 鸱尾顺脊向外挑起，再向内收。小尺度门罩只留一笔短脊。
+    function crest(x,y,z,k,s) {
+      const line=[[0,0],[.084,.026],[.144,.118],[.13,.189],[.052,.214],[.017,.181],[.038,.134]];
+      const p=([a,b])=>[x+k*s*a,y+s*b,z];
+      for(let i=1;i<line.length;i++)beam(ink,p(line[i-1]),p(line[i]),(.082-i*.006)*s);
+      ball(amber,x+k*s*.073,y+s*.072,z,.056*s,.063*s,.079*s);
+    }
     // 悬山瓦面在檐角挑起，两端用封山板收边。逐垄微调瓦色。
     function roof(y,z,w,d,h,tone=tile) {
       const n = Math.ceil(w/.18);
@@ -245,7 +291,13 @@
             const c=at(v,(k+1)/4,side), e=at(u,(k+1)/4,side);
             const t=1+rows*k/4, s=1+rows*(k+1)/4;
             quad(tone,[...a,i,t],[...b,i+1,t],[...c,i+1,s],[...e,i,s],.97+.135*Math.cos(i*4.3+side));
-            if (k===3) beam(dark,e,c,.062);
+            if (k===3) {
+              beam(ink,e,c,.062);
+              if(w>2.1&&d>1.1&&i%2===0){
+                const x=(e[0]+c[0])/2,y=(e[1]+c[1])/2-.054,z=e[2];
+                beam(oak,[x*.968,y,z-side*.129],[x,y,z],.047);
+              }
+            }
             if (i===0 || i===n-1) {
               const p = i ? b : a, q = i ? c : e;
               quad(wood,p,q,[q[0],y-.04,q[2]],[p[0],y-.04,p[2]]);
@@ -254,18 +306,23 @@
           }
         }
         const end=at(side,0,1);
-        beam(dark,end,[end[0]*1.08,end[1]+.11,z],.082);
+        if(w>2.1&&d>1.1)crest(...end,side,.82);
+        else beam(dark,end,[end[0]*1.08,end[1]+.11,z],.082);
       }
-      beam(dark,at(-1,0,1),at(1,0,1),.107);
+      for(let i=0;i<8;i++)beam(ink,at(i/4-1,0,1),at((i+1)/4-1,0,1),.107);
     }
 
     function dwelling(shop,look) {
+      const hasVar = Number.isInteger(look?.variant) && !!root.countyVariantArt;
+      const v = hasVar ? ((look.variant % 3) + 3) % 3 : -1;
       const w = shop ? 4.09 : 2.20, z = shop ? -.34 : -.14;
       const depth = shop ? 1.55 : 1.88, y = shop ? 1.61 : 1.45;
       const front = z+depth/2, count = shop ? 5 : 3, span=w/count;
+      const wallTone = shop ? 0xe4bb8f : (hasVar ? [0xebc99a, 0xe6c192, 0xecd2a8][v] : 0xebc99a);
+      const roofTone = hasVar ? [tile, 0x5c626a, 0x676168][v] : tile;
       box(rock,0,.092,z,w+.24,.184,depth+.24);
       box(0xcbb292,0,.172,z,w+.29,.067,depth+.285);
-      box(shop ? 0xe4bb8f : 0xebc99a,0,y/2,z,w,y-.03,depth);
+      box(wallTone,0,y/2,z,w,y-.03,depth);
       box(wood,0,y-.115,z,w+.14,.147,depth+.118);
       box(wood,0,.25,z,w+.10,.09,depth+.11);
       for (const side of [1,-1]) {
@@ -302,7 +359,7 @@
           box(wood,side*w/2,.63,zz,.115,.049,depth*.369);
         }
       }
-      roof(y,z,w+.68,depth+.54,.39*depth+.11);
+      roof(y,z,w+.68,depth+.54,.39*depth+.11,roofTone);
       box(0xb39c83,0,.043,front+.36,1.055,.086,.515);
       box(0xc7b093,0,.128,front+.263,.953,.085,.331);
       if (!shop) {
@@ -311,6 +368,10 @@
           return;
         }
         for(const side of [-1,1]) lantern(side*span*.54,y-.31,front+.227);
+        if (hasVar && root.countyVariantArt.houseProps) {
+          root.countyVariantArt.houseProps(propCtx,{variant:v,vacant:false,baseY:0});
+          return;
+        }
         urn(.797,0,front+.379,.364);
         urn(1.064,0,front+.332,.254);
         if (look) {
@@ -325,17 +386,23 @@
         }
         return;
       }
-      // 两幅竹撑靛青布篷在门前分开，布面下垂，前缘缀以浅色布条。
+      // 两幅竹撑布篷在门前分开，布面下垂，前缘缀以浅色布条。
+      const shopAwning = hasVar ? [
+        [0x55797d,0x6b8d8b,0x486266],
+        [0xa4513b,0xbc6a46,0x8e4936],
+        [0x5f747e,0x9b8662,0x4c5d66]
+      ][v] : [0x55797d,0x6b8d8b,0x486266];
+      const useShopProps = hasVar && !!root.countyVariantArt.shopProps;
       for (const k of [-1,1]) {
         const center=k*1.279;
         for (let i=0;i<5;i++) {
           const l=center+(i-2.5)*.32,r=l+.32;
           const sag=x=>.059*(1-((x-center)/.8)**2);
           const point=(x,t)=>[x,1.426-.364*t-.072*Math.sin(t*Math.PI)-sag(x)*t,.509+.855*t];
-          const cloth=look?.private ? (i%2 ? 0x9f4e38 : 0xbe6f45) : (i%2 ? 0x55797d : 0x6b8d8b);
+          const cloth=look?.private ? (i%2 ? 0x9f4e38 : 0xbe6f45) : (i%2 ? shopAwning[0] : shopAwning[1]);
           for(let j=0;j<3;j++) quad(cloth,point(l,j/3),point(r,j/3),point(r,(j+1)/3),point(l,(j+1)/3));
           const a=point(l,1),b=point(r,1);
-          quad(look?.private?0x8e4936:0x486266,a,b,[r,b[1]-.105,b[2]],[l,a[1]-.105,a[2]]);
+          quad(look?.private?0x8e4936:shopAwning[2],a,b,[r,b[1]-.105,b[2]],[l,a[1]-.105,a[2]]);
           panel(0xd5bb87,(l+r)/2,(a[1]+b[1])/2-.077,1.37,.317,.019);
         }
         for (const x of [k*.532,k*2.022]) {
@@ -344,6 +411,16 @@
           beam(wood,[x,.736,1.32],[x,1.058,1.002],.044);
         }
         lantern(k*1.84,.76,look?.private?1.373:1.398);
+        if (useShopProps) {
+          const cx=k*.90;
+          box(wood,cx,.209,1.052,.72,.415,.515);
+          box(0xb3855a,cx,.433,1.052,.76,.072,.567);
+          for (let i=-1;i<=1;i++) {
+            panel(0x623f31,cx+i*.21,.222,1.312,.176,.278);
+            panel(0x966340,cx+i*.21,.222,1.316,.132,.231);
+          }
+          continue;
+        }
         box(wood,center,.209,1.052,1.318,.415,.515);
         box(0xb3855a,center,.433,1.052,1.364,.072,.567);
         for (let i=-2;i<=2;i++) {
@@ -364,79 +441,212 @@
           }
         }
       }
+      if (useShopProps) root.countyVariantArt.shopProps(propCtx,{variant:v,baseY:0});
+      box(wood,0,1.441,.764,1.048,.075,.632);
+      plaque(0,1.381,1.036,.919,look?.private?0x793826:ink);
     }
-    function gate() {
-      // 贯通门洞。前后共用拱弧，券石由拱脚逐块排至拱顶的锁石。
-      const arch = (angle,r,z) => [Math.cos(angle)*r,1.20+Math.sin(angle)*r,z];
-      box(0xd8bb96,0,.025,0,1.46,.05,3);
-      for (const side of [-1,1]) {
-        box(clay,side*1.61,1.15,0,1.78,2.30,1.52);
-        box(rock,side*1.637,.15,0,1.72,.30,1.63);
-        box(0xc5a588,side*1.653,.335,0,1.69,.069,1.69);
-        for (let j=0;j<5;j++) box(j%2 ? 0xae8970 : 0xc19d7c,side*.833,.12+j*.24,0,.232,.228,1.66);
-        // 门扇向内开启，铁箍与门钉在门洞内侧。
-        box(wood,side*.686,.757,0,.055,1.41,1.26);
-        for(const y of [.264,.706,1.23]) {
-          box(dark,side*.655,y,0,.041,.072,1.28);
-          for(let j=-2;j<=2;j++) ball(amber,side*.628,y,j*.237,.046,.046,.046);
+    function gate(look) {
+      const stage = look?.wallStage || 0;
+      if (stage === 1) {
+        // 木栅寨门：粗木立柱、横梁绑绳与双坡木檐，门洞保持宽敞净空。
+        box(0xd8bb96,0,.025,0,1.46,.05,1.64);
+        for (const side of [-1,1]) {
+          part(post,0x644536,side*.92,1.42,0,.28,2.84,.28);
+          box(rock,side*.92,.14,0,.40,.28,.40);
+          part(post,amber,side*.92,2.88,0,.32,.08,.32);
+          for (let i=0;i<5;i++) {
+            const px=side*(1.22+i*.28);
+            const ph=1.22+(i%3)*.12;
+            part(post,i%2?wood:0xa67449,px,ph*.5,0,.19,ph,.19);
+            if (i===4) part(post,0x644536,px,ph*.5+.09,0,.23,ph+.18,.23);
+          }
+          for (const hy of [.34,.88]) {
+            box(dark,side*1.70,hy,0,1.50,.11,.22);
+            for (const bx of [1.22,1.78,2.34]) box(0xd1af72,side*bx,hy,0,.10,.14,.25);
+          }
+          beam(wood,[side*.92,1.85,0],[side*1.36,2.34,0],.075);
+          box(wood,side*1.08,2.167,0,.071,.083,1.24);
+          for(const k of sides)beam(wood,[side*.92,1.921,0],[side*1.08,2.141,k*.397],.06);
+          lantern(side*1.08,1.92,.58);
+          lantern(side*1.08,1.92,-.58);
         }
-        const face=side*.835;
-        for (let i=0;i<15;i++) {
-          const a=i*Math.PI/15, b=(i+1)*Math.PI/15;
-          const lo=arch(a,.72,side*.76), hi=arch(b,.72,side*.76);
-          quad(clay,lo,hi,[hi[0],2.30,hi[2]],[lo[0],2.30,lo[2]]);
-          const radius=i===7 ? .987 : .955;
-          const c=arch(a+.006,radius,face), d=arch(b-.006,radius,face);
-          quad(i%2 ? 0xaf9277 : 0xc7a482,arch(a+.006,.717,face),arch(b-.006,.717,face),d,c);
-          quad(0x987463,c,d,arch(b,radius,side*.76),arch(a,radius,side*.76));
-          if (side===1) quad(0x755640,arch(a,.716,.835),arch(b,.716,.835),arch(b,.716,-.835),arch(a,.716,-.835));
+        box(dark,0,2.44,0,4.96,.22,.56);
+        box(wood,0,2.62,0,4.68,.12,.68);
+        for (const side of [-1,1]) {
+          quad(0x76513c,[-2.38,2.66,side*.76],[2.38,2.66,side*.76],[2.28,3.04,0],[-2.28,3.04,0],side>0?1.02:.86);
+          for(let i=-10;i<=10;i++){
+            const x=.216*i;
+            beam(i%2?0xab7850:0x966543,[x,3.047,0],[x*1.025,2.679,side*.779],.087);
+          }
+          box(wood,0,2.631,side*.747,4.756,.078,.079);
         }
-        box(0xcdb08c,0,2.17,side*.753,5,.092,.148);
-        box(dark,0,2.275,side*.815,4.96,.068,.157);
-        for(const k of [-1,1]) {
-          const x=k*1.19;
-          box(wood,x,1.824,side*.899,.064,.074,.357);
-          beam(wood,[x,1.595,side*.76],[x,1.81,side*.958],.045);
-          lantern(x,1.568,side*1.023);
-          for(let j=0;j<4;j++) box(wood,k*(.981+j*.405),2.245,side*.84,.125,.139,.289);
+        box(dark,0,3.06,0,4.6,.08,.12);
+        flag(2.14,2.66,0,1.25,red,-1);
+        return;
+      }
+      // 与县城旧门共用的比例。门叶向里开，券石顺圆拱收分，灯座在门墩上独立承重。
+      const fired=stage===3,postColor=fired?brick:wood;
+      const emit=stage===2?adobeQuad:quad;
+      const deck=fired?2.91:2.66,face=fired?.976:.922;
+      const r=fired?1.23:1.15,h=fired?1.095:1.019;
+      const arch=(u,r,z)=>[Math.cos(u)*r,h+Math.sin(u)*r,z];
+      const stoneTones=fired?[0xafa99f,0xb8ae9f,0xb1a695]:[0xb08c6d,0xcaa580,0xc19b74];
+      const baseTone=fired?0x7c7e80:0xdfb080;
+      box(0xd7c09f,0,.025,0,r*2,.05,3);
+      for(const k of sides){
+        const width=2.5-r,x=k*(r+width*.5),z=k*face;
+        box(fired?0x968f83:rock,x,.172,0,width,.344,2*face+.054);
+        for(const i of sides){
+          const u=x+i*width*.5;
+          emit(baseTone,[u,.338,-face],[u,.338,face],[u,deck,face],[u,deck,-face]);
+        }
+        const a=x-width/2,b=x+width/2;
+        for(const side of sides){
+          const z=side*face;
+          emit(fired?0xb3ab9f:baseTone,[a,.34,z],[b,.34,z],[b,deck,z],[a,deck,z]);
+          if(fired)bond(a,b,.344,deck,z+side*.007);
+          for(let j=0;j<4;j++)box(stoneTones[(j+1)%3],k*2.318,.499+j*.303,z+side*.018,j%2?.257:.356,.291,.046);
+          const lightX=k*1.923;
+          box(wood,lightX,deck-.706,z+side*.075,.089,.437,.111);
+          box(wood,lightX,deck-.52,z+side*.191,.093,.076,.418);
+          beam(dark,[lightX,deck-.797,z+side*.086],[lightX,deck-.52,z+side*.334],.055);
+          lantern(lightX,deck-.781,z+side*.343);
+        }
+        for(let j=0;j<5;j++)box(stoneTones[j%3],k*(r+.103),(j+.5)*h/5,0,.219,h/5-.008,2*face+.136);
+        box(0x74412d,k*(r-.064),.799,-.08,.111,1.498,1.49);
+        for(const y of [.278,.677,1.087,1.441]){
+          box(dark,k*(r-.141),y,-.08,.056,.077,1.498);
+          for(let j=-3;j<=3;j++)ball(brass,k*(r-.185),y,j*.208-.08,.044,.045,.045);
+        }
+        for(let i=0;i<23;i++){
+          const a=i*pi/23,b=(i+1)*pi/23,p=arch(a,r,z),q=arch(b,r,z);
+          emit(baseTone,p,q,[q[0],deck,z],[p[0],deck,z]);
+          const front=z+k*.083;
+          const u=arch(a,r,front),v=arch(b,r,front);
+          const c=arch(a,r+.229,front),d=arch(b,r+.229,front);
+          quad(stoneTones[i%3],u,v,d,c);
+          quad(fired?0x615d57:0x866545,u,c,arch(a+.01,r+.229,front+k*.004),arch(a+.01,r,front+k*.004));
+          beam(dark,u,v,.028);
+          beam(fired?0x9b9388:0x966f52,c,d,.042);
+          quad(0x8b7663,u,v,q,p);
+          if(k>0)quad(0x715745,p,q,arch(b,r,-z),arch(a,r,-z));
         }
       }
-      // 门楼出挑一圈木廊，柱头斗拱承托檐口，赭红小旗挂在两翼。
-      box(dark,0,2.336,0,4.98,.116,2.043);
-      box(0xb17951,0,2.406,0,4.94,.044,2.016);
-      box(0xc38d60,0,2.90,0,3.49,1.1,1.42);
-      for (const side of [-1,1]) {
-        box(wood,0,3.291,.731*side,3.637,.107,.091);
-        box(0xc99d61,0,3.245,.782*side,3.596,.029,.022);
-        box(dark,0,3.435,.982*side,3.892,.09,.126);
-        for (let i=-2;i<=2;i++) {
-          const x=.864*i;
-          box(wood,x,2.92,.71*side,.125,1.17,.14);
-          lintel(x,3.48,.761*side,side);
-          if (i!==2) lattice(x+.432,2.982,.721*side,.62,.461,side);
+      box(ink,0,deck+.022,0,5,.133,2.325);
+      railing(4.741,2.131,deck+.083,.251,postColor);
+      const top=deck+1.235;
+      box(fired?0xae7952:0xcda176,0,deck+.659,0,3.873,1.151,1.665);
+      for(const side of sides){
+        box(postColor,0,top-.087,side*.875,4.04,.134,.114);
+        box(amber,0,top-.146,side*.94,4.034,.027,.029);
+        for(let i=-3;i<=3;i++){
+          const x=.645*i;
+          box(postColor,x,deck+.649,side*.872,.093,1.161,.124);
+          lintel(x,top,side*.89,side);
+          if(i!==3)lattice(x+.3225,deck+.706,side*.851,.509,.57,side);
         }
-        for(const h of [2.531,2.717]) box(wood,0,h,.947*side,4.641,.043,.049);
-        for(let j=-6;j<=6;j++) box(dark,j*.378,2.596,.945*side,.046,.358,.05);
-        box(dark,0,2.306,side*1.055,1.206,.326,.096);
-        panel(amber,0,2.306,side*1.108,1.12,.257);
-        panel(0x3a4037,0,2.306,side*1.114,1.079,.219);
-        // 菱形铜饰与两旁刻纹。
-        for (const k of [-1,1]) {
-          for(const j of [-1,1]) {
-            beam(amber,[0,2.306+j*.085,side*1.129],[k*.15,2.306,side*1.129],.024);
-            panel(amber,k*.324,2.306+j*.027,side*1.121,.232,.018);
+        local(side*1.947,0,0,side*pi/2,()=>{
+          for(const k of sides)lattice(k*.397,deck+.712,0,.641,.53,1);
+          box(postColor,0,deck+.656,0,.095,1.15,.11);
+        });
+        local(0,0,side*1.17,side>0?0:pi,()=>plaque(0,deck+.024,0,1.62));
+        lantern(side*1.609,top-.333,1.116);
+      }
+      if(fired){
+        // 重檐下层悬挑，收进二层的墙身。上檐保留反曲和鸱尾。
+        for(const k of sides){
+          for(const side of [false,true]){
+            const n=side?10:20;
+            const p=(i,t)=>{
+              const u=2*i/n-1,w=1.667+.661*t,d=.684+.572*t;
+              return [side?k*w:u*w,top+.27-.414*t+.116*t*Math.abs(u)**4,side?u*d:k*d,i,1+3*t];
+            };
+            for(let j=0;j<n;j++){
+              quad(tile,p(j,0),p(j+1,0),p(j+1,1),p(j,1),.963+.119*Math.sin(j*6.6));
+              beam(ink,p(j,1),p(j+1,1),.052);
+            }
           }
         }
-        const x=side*2.267;
-        box(wood,x,2.96,0,.061,1.096,.061);
-        ball(amber,x,3.542,0,.105,.127,.105);
-        quad(red,[x,3.45,0],[x,3.36,.567],[x,3.046,.537],[x,3.115,0]);
-      }
-      roof(3.48,0,4.56,2.52,.95);
+        box(0xb78360,0,top+.314,0,3.35,.534,1.384);
+        for(const k of sides)for(let i=-2;i<=2;i++){
+          box(brick,i*.791,top+.422,k*.702,.083,.374,.105);
+          if(i<2)panel(ink,i*.791+.395,top+.406,k*.717,.662,.201);
+        }
+        hip(top+.579,4.206,2.09,.866,tile);
+      }else hip(top,4.663,2.56,.951,tile);
     }
 
-    function wall() {
+    // 青砖皮数与原城墙一致。共享的灰缝底色可顺着城墙斜面收分。
+    function bond(a,b,y0,y1,z,slope=0) {
+      const rows=Math.round((y1-y0)/.191),cols=Math.ceil((b-a)/.5);
+      const p=(x,t)=>{const y=y0+t*(y1-y0);return [x,y,z-slope*y];};
+      const tones=[0x747678,0x808283,0x767774,0x838485];
+      for(let i=0;i<rows;i++){
+        const shift=i%2*.5;
+        for(let j=0;j<cols+shift;j++){
+          const l=a+Math.max(0,j-shift)*(b-a)/cols+.007;
+          const r=a+Math.min(cols,j+1-shift)*(b-a)/cols-.007;
+          const top=(i+.938)/rows,t=i/rows;
+          quad(tones[(i*3+j)%4],p(l,t),p(r,t),p(r,top),p(l,top));
+        }
+      }
+    }
+
+    function wall(look) {
+      const stage = look?.wallStage || 0;
+      const isCorner = !!look?.corner;
+      if (stage === 1) {
+        // 木栅：原木尖桩、双层横枋与麻绳绑扎，course.y 保持为 0。
+        for (let i=0;i<5;i++) {
+          const u=-.40+i*.20;
+          const h=1.08+(i%2)*.14+(i===2?.06:0);
+          part(post,i%2?wood:0xa67449,u,h*.5,0,.17,h,.17);
+          part(post,0x644536,u,h+.04,0,.11,.08,.11);
+        }
+        if (isCorner) {
+          part(post,0x644536,0,.71,0,.36,1.42,.36);
+          part(post,amber,0,1.44,0,.28,.06,.28);
+        }
+        for (const hy of [.34,.86]) {
+          box(dark,0,hy,0,1,.11,.20);
+          for (const u of [-.34,.0,.34]) box(0xd1af72,u,hy,0,.09,.14,.23);
+        }
+        return;
+      }
+      if (stage === 3) {
+        // 包砖城墙：青灰砖砌墙体、条石压顶与深垛口；转角附设小型角楼亭。
+        const brickA=0x6d7179, brickB=0x7c8086, coping=0xb3aca0, stoneBase=0x9c968b;
+        box(stoneBase,0,.16,0,1,.32,.96);
+        box(coping,0,.35,0,1,.06,.98);
+        const edge = (x,y,side)=>[x,y,side*(.48-y*.024)];
+        for (const side of [-1,1]) {
+          const x=side*.5;
+          quad(brickA,edge(x,.38,1),edge(x,.38,-1),edge(x,2.82,-1),edge(x,2.82,1));
+          quad(coping,edge(-.5,.38,side),edge(.5,.38,side),edge(.5,2.82,side),edge(-.5,2.82,side));
+          bond(-.5,.5,.38,2.82,side*.488,side*.024);
+        }
+        quad(coping,edge(-.5,2.82,-1),edge(-.5,2.82,1),edge(.5,2.82,1),edge(.5,2.82,-1));
+        box(coping,0,2.86,0,1,.08,.90);
+        for (const side of [-1,1]) {
+          const z=side*.33;
+          box(brickA,0,2.97,z,1,.14,.20);
+          for (const k of [-1,1]) box(brickB,k*.22,3.18,z,.26,.28,.21);
+          box(0x646870,0,3.33,z,.68,.06,.24);
+          box(coping,0,3.37,z,.72,.04,.27);
+        }
+        if (isCorner) {
+          box(brickA,0,1.72,0,.92,3.44,.92);
+          box(coping,0,3.46,0,.96,.08,.96);
+          box(0x3f3936,0,3.66,0,.62,.36,.62);
+          for (const kx of [-1,1]) for (const kz of [-1,1]) {
+            box(brick,kx*.31,3.68,kz*.31,.09,.44,.09);
+          }
+          hip(3.88,.80,.80,.48,tile);
+        }
+        return;
+      }
       // 墙脚宽、墙头收分。面层沿夯筑层次变色，城垛的射孔留空。
+      const emitWall = stage === 2 ? adobeQuad : quad;
       box(rock,0,.143,0,1,.286,.947);
       box(0xc6a98a,0,.315,0,1,.067,.982);
       box(0xb18b68,0,2.199,0,1,.193,.854);
@@ -444,10 +654,10 @@
       const edge = (x,y,side)=>[x,y,side*(.485-y*.049)];
       for (const side of [-1,1]) {
         const x=side*.5;
-        quad(clay,edge(x,.338,1),edge(x,.338,-1),edge(x,2.12,-1),edge(x,2.12,1));
+        emitWall(clay,edge(x,.338,1),edge(x,.338,-1),edge(x,2.12,-1),edge(x,2.12,1));
         for(let i=0;i<7;i++) {
           const a=.338+.253*i, b=a+.253;
-          quad(clay,edge(-.5,a,side),edge(.5,a,side),edge(.5,b,side),edge(-.5,b,side),.969+.041*Math.sin(5*i));
+          emitWall(clay,edge(-.5,a,side),edge(.5,a,side),edge(.5,b,side),edge(-.5,b,side),.969+.041*Math.sin(5*i));
         }
         const z=side*.317;
         box(0xdeae76,0,2.369,z,1,.103,.195);
@@ -455,13 +665,24 @@
         box(0x966f50,0,2.625,z,.631,.05,.251);
         box(0xb4977a,0,2.661,z,.662,.036,.284);
       }
+      if (isCorner && stage === 2) {
+        for (const side of [-1,1]) {
+          emitWall(clay,[-.46,.34,side*.46],[.46,.34,side*.46],[.46,2.68,side*.46],[-.46,2.68,side*.46]);
+          emitWall(clay,[side*.46,.34,-.46],[side*.46,.34,.46],[side*.46,2.68,.46],[side*.46,2.68,-.46]);
+        }
+        quad(0xb4977a,[-.46,2.68,-.46],[-.46,2.68,.46],[.46,2.68,.46],[.46,2.68,-.46]);
+      }
     }
 
-    function farm() {
+    function farm(look) {
       box(0xb29565,0,.024,0,5,.048,3);
       for (const side of [-1,1]) {
         box(0xd5b781,side*2.43,.079,0,.14,.112,3);
         box(0xc9ae7e,0,.079,side*1.43,4.72,.112,.14);
+      }
+      if (Number.isInteger(look?.variant) && root.countyVariantArt?.farmProps) {
+        root.countyVariantArt.farmProps(propCtx,{variant:look.variant,baseY:0});
+        return;
       }
       for (let j=-8;j<=8;j++) {
         const x=j*.27;
@@ -472,7 +693,13 @@
         }
       }
     }
-    function tree() {
+    function tree(look) {
+      if (Number.isInteger(look?.variant) && root.countyVariantArt?.treeProps) {
+        const start=vertices.length;
+        root.countyVariantArt.treeProps(propCtx,look.variant);
+        for (let i=start+1;i<vertices.length;i+=3) if (vertices[i]<0) vertices[i]=0;
+        return;
+      }
       part(post,wood,0,.73,0,.131,1.46,.122);
       for (let i=0;i<8;i++) {
         const a=i*2.39, r=.25-i*.018, x=r*Math.sin(a), z=r*Math.cos(a), y=1.3+i*.148;
@@ -598,10 +825,10 @@
       const ridge=Math.max(.032,(w-d)*.5);
       for(const side of sides) {
         for(const end of [false,true]){
-          const width=end?d:w, n=Math.max(4,Math.ceil(width/.51));
+          const width=end?d:w, n=Math.max(4,Math.ceil(width/(w>=3?.271:.443)));
           const p=(a,t)=>[
             end?side*(ridge*(1-t)+t*w/2):a*(ridge*(1-t)+t*w/2),
-            y+h*((1-t)**1.65+.287*t*t*Math.abs(a)**4),
+            y+h*((1-t)**1.69+.351*t*t*Math.abs(a)**5),
             end?a*t*d*.5:side*t*d*.5
           ];
           const uv=(a,t)=>[...p(a,t),(1+a)*width/.34,1+t*Math.ceil(d/.425)];
@@ -620,16 +847,30 @@
             const low=q=>[q[0],q[1]-.088,q[2]], left=p(a,1),right=p(b,1);
             quad(ink,left,right,low(right),low(left));
             triangle(wood,low(left),low(right),[0,y-.09,0]);
+            if(w>3){
+              beam(ink,left,right,.049);
+              if(i%2===0){
+                const u=(a+b)/2, [x,v,z]=p(u,1);
+                beam(oak,[x*.94,v-.145,z*.894],[x,v-.091,z],.052);
+              }
+            }
           }
         }
         for(const k of sides){
           const a=side*w/2,b=k*d/2;
-          beam(ink,[a,y+.28*h,b],[a+side*.06,y+.28*h+.103,b+k*.06],.064);
+          beam(ink,[a,y+.35*h,b],[a+side*.06,y+.35*h+.103,b+k*.06],.064);
+          if(w>3){
+            beam(wood,[a,y+.35*h,b],[a,y+.35*h-.159,b],.018);
+            ball(brass,a,y+.35*h-.176,b,.077,.096,.077);
+          }
         }
       }
       if(ridge>.09) {
         box(ink,0,y+h,0,ridge*2+.148,.107,.121);
-        for(const k of sides)beam(ink,[ridge*k,y+h,0],[(ridge+.107)*k,y+h+.161,0],.082);
+        for(const k of sides){
+          if(w>2.1)crest(ridge*k,y+h,0,k,w>3?1.18:.794);
+          else beam(ink,[ridge*k,y+h,0],[(ridge+.107)*k,y+h+.161,0],.082);
+        }
       } else {
         cylinder(dark,0,y+h+.052,0,.192,.162,.192);
         ball(brass,0,y+h+.193,0,.151,.192,.151);
@@ -1245,7 +1486,11 @@
       if (kind==='house' && look?.level>1) residence(look);
       else if (kind==='house' || kind==='shop') dwelling(kind==='shop',look);
       else if (kind==='canal') canal(banks);
-      else ({ gate, wall, farm, tree, road, bridge,
+      else if (kind==='wall') wall(look);
+      else if (kind==='gate') gate(look);
+      else if (kind==='farm') farm(look);
+      else if (kind==='tree') tree(look);
+      else ({ road, bridge,
         well, clinic, school, workshop, watch, granary, post:postHouse, guild,
         bazaar, academy, depot, court, inspect, customs, fort })[kind]();
       if (look?.private) privateSign(kind==='shop');
@@ -1261,6 +1506,9 @@
     // 邻接水面不砌渠岸。桥架在自掘渠道上时，下层水面也参加合批。
     const dirs = [[0,-1],[-1,0],[0,1],[1,0]];
     function sync(items) {
+      const b = boundsOf(terrainAt);
+      const inCounty = (x,z) => Math.abs(x) <= b.x && Math.abs(z) <= b.z;
+      const key = (x,z) => (z + b.z) * b.w + x + b.x;
       const links = new Map(items.map(item => [key(item.x,item.z),item.tool]));
       function neighbor(x,z) {
         return inCounty(x,z) ? links.get(key(x,z)) || terrainAt(x,z) : null;
@@ -1282,12 +1530,31 @@
         }
         // 只按外观分批，入住 1 户和 8 户共用一份几何。旧图册无住户字段，沿用旧模型。
         let look,id=kind+banks;
+        const useVariants=!!root.countyVariantArt;
+        const vOf=()=>Number.isInteger(item.variant)?((item.variant%3)+3)%3:root.countyVariantArt.variantFor(kind,x,z);
         if (kind==='house' && (item.level!=null || item.occupied!=null || item.private)) {
-          look={level:item.level===3?3:item.level===2?2:1,vacant:item.occupied===0,private:!!item.private};
-          id+=':'+look.level+(look.vacant?':empty':'')+(look.private?':private':'');
-        } else if (kind==='shop' && item.private) {
-          look={private:true};
-          id+=':private';
+          const level=item.level===3?3:item.level===2?2:1;
+          look={level,vacant:item.occupied===0,private:!!item.private};
+          id+=':'+level+(look.vacant?':empty':'')+(look.private?':private':'');
+          if (useVariants && level===1) { look.variant=vOf(); id+=':v'+look.variant; }
+        } else if (kind==='house' && useVariants) {
+          look={variant:vOf()};
+          id+=':v'+look.variant;
+        } else if (kind==='shop' && (item.private || useVariants)) {
+          look={};
+          if (item.private) { look.private=true; id+=':private'; }
+          if (useVariants) { look.variant=vOf(); id+=':v'+look.variant; }
+        } else if ((kind==='farm' || kind==='tree') && useVariants) {
+          look={variant:vOf()};
+          id+=':v'+look.variant;
+        } else if (kind==='wall' || kind==='gate') {
+          const stage=item.wallStage===1||item.wallStage===2||item.wallStage===3?item.wallStage:0;
+          const corner=kind==='wall'&&!!item.corner;
+          if (stage || corner) {
+            look={wallStage:stage,corner};
+            if (stage) id+=':s'+stage;
+            if (corner) id+=':c';
+          }
         }
         if (!batches.has(id)) batches.set(id,{geo:geometry(kind,banks,look),rows:[],mesh:null});
         batches.get(id).rows.push({x,z,rotation});
@@ -1310,7 +1577,8 @@
         mesh.visible=mesh.count>0;
         if (!mesh.visible) continue;
         rows.forEach(({x,z,rotation},index)=>{
-          pose.matrix.makeRotationY(rotation*Math.PI/2).setPosition(x,0,z);
+          const elev = terrainAt?.isV3 && terrainAt?.heightAt ? Math.max(0, terrainAt.heightAt(x,z)) : 0;
+          pose.matrix.makeRotationY(rotation*Math.PI/2).setPosition(x,elev,z);
           mesh.setMatrixAt(index,pose.matrix);
           mesh.setColorAt(index,color.setScalar(1+.082*Math.sin(31*x+19*z)));
         });

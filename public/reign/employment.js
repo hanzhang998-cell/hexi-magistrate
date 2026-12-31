@@ -20,9 +20,15 @@
   };
   const noop=()=>{};
   const cache=new WeakMap();
-  const stride=139,size=stride*113,steps=[-1,1,-stride,stride],limit=48;
-  const tile=(x,z)=>(z+56)*stride+x+69;
-  const inside=(x,z)=>Math.abs(x)<=68&&Math.abs(z)<=55;
+  const limit=48;
+  const makeGrid=ground=>{
+    const bx=ground?.bounds?.halfX??ground?.bounds?.x??68;
+    const bz=ground?.bounds?.halfZ??ground?.bounds?.z??55;
+    const stride=bx*2+3,size=stride*(bz*2+3),steps=[-1,1,-stride,stride];
+    const tile=(x,z)=>(z+bz+1)*stride+x+bx+1;
+    const inside=(x,z)=>Math.abs(x)<=bx&&Math.abs(z)<=bz;
+    return {bx,bz,stride,size,steps,tile,inside};
+  };
   const at=(x,z)=>x+','+z;
   const period=s=>(s.year-1)*12+Math.ceil(s.day/30);
   const family=s=>s.society?.town?.family;
@@ -81,19 +87,19 @@
     return {key:at(x,z),x,z,tool,built,name:!built&&tool==='shop'?'旧市商铺':name,
       capacity:seats*n,bonus,jobs:work.split(' '),ids:[],open:true};
   }
-  function perimeter(x,z,w,d){
+  function perimeter(x,z,w,d,g){
     const edge=[];
     const left=x-(w-1)/2,top=z-(d-1)/2;
-    for(let i=left;i<left+w;i++)edge.push(tile(i,top-1),tile(i,top+d));
-    for(let j=top;j<top+d;j++)edge.push(tile(left-1,j),tile(left+w,j));
+    for(let i=left;i<left+w;i++)edge.push(g.tile(i,top-1),g.tile(i,top+d));
+    for(let j=top;j<top+d;j++)edge.push(g.tile(left-1,j),g.tile(left+w,j));
     return edge;
   }
 
   // 郊野和旧城只提供格心地类。连片场所按院落登记，旧市连铺按街段合并。
-  function terrain(ground){
-    const grid=new Uint8Array(size),kinds=[],fixed=[],edges=new Map();
-    for(let z=-55;z<=55;z++)for(let x=-68;x<=68;x++){
-      const kind=ground(x,z),i=tile(x,z);
+  function terrain(ground,g){
+    const grid=new Uint8Array(g.size),kinds=[],fixed=[],edges=new Map();
+    for(let z=-g.bz;z<=g.bz;z++)for(let x=-g.bx;x<=g.bx;x++){
+      const kind=ground(x,z),i=g.tile(x,z);
       grid[i]=cost(kind);
       if(Object.hasOwn(places,kind))kinds[i]=kind;
     }
@@ -103,24 +109,26 @@
       const area=[i];
       kinds[i]=null;
       for(const cell of area){
-        for(const d of steps)if(kinds[cell+d]===kind){
+        for(const d of g.steps)if(kinds[cell+d]===kind){
           kinds[cell+d]=null;
           area.push(cell+d);
         }
       }
-      const middle=area[Math.floor(area.length/2)],x=middle%stride-69,z=Math.floor(middle/stride)-56;
+      const middle=area[Math.floor(area.length/2)],x=middle%g.stride-(g.bx+1),z=Math.floor(middle/g.stride)-(g.bz+1);
       const n=kind==='shop'?Math.min(5,Math.ceil(area.length/24)):1;
       const h=site(kind,x,z,false,n);
       fixed.push(h);
-      edges.set(h.key,[...new Set(area.flatMap(cell=>steps.map(d=>cell+d)))]);
+      edges.set(h.key,[...new Set(area.flatMap(cell=>g.steps.map(d=>cell+d)))]);
     }
     return {grid,fixed,edges};
   }
   function layout(s,model,ground){
     let data=cache.get(s);
-    const f=s.frontier,stamp=f?[f.site,f.seed,f.ring,f.stage,f.cleared.length].join('/'):'';
+    const f=s.frontier,m=s.map;
+    const stamp=(f?[f.site,f.seed,f.ring,f.stage,f.cleared.length].join('/'):'')+(m?'|v3/'+m.biome+'/'+m.size+'/'+m.seed:'');
     if(!data||data.stamp!==stamp||data.ground!==ground){
-      data={stamp,ground,base:terrain(ground)};
+      const g=makeGrid(ground);
+      data={stamp,ground,g,base:terrain(ground,g)};
       cache.set(s,data);
     }
     const items=model.items();
@@ -133,11 +141,11 @@
     for(const item of items){
       const {x,z,w,d,tool}=item;
       for(let j=z-(d-1)/2;j<=z+(d-1)/2;j++)
-        for(let i=x-(w-1)/2;i<=x+(w-1)/2;i++)data.grid[tile(i,j)]=cost(tool);
+        for(let i=x-(w-1)/2;i<=x+(w-1)/2;i++)data.grid[data.g.tile(i,j)]=cost(tool);
       if(!Object.hasOwn(places,tool))continue;
       const h=site(tool,x,z,true);
       data.sites.push(h);
-      data.edges.set(h.key,perimeter(x,z,w,d));
+      data.edges.set(h.key,perimeter(x,z,w,d,data.g));
     }
     return data;
   }
@@ -148,7 +156,7 @@
     const {x,z}=home(p),key=(old?'old:':'')+at(x,z);
     const memo=data.paths.get(key);
     if(memo)return memo;
-    const times=new Uint8Array(size).fill(255),buckets=Array.from({length:limit+1},()=>[]);
+    const g=data.g,times=new Uint8Array(g.size).fill(255),buckets=Array.from({length:limit+1},()=>[]);
     const add=(i,n)=>{
       if(data.grid[i]&&n<=limit&&times[i]>n){
         times[i]=n;
@@ -159,16 +167,16 @@
       for(let r=0;r<=8&&!buckets[0].length;r++){
         for(let dx=-r;dx<=r&&!buckets[0].length;dx++){
           const dz=r-Math.abs(dx);
-          add(tile(x+dx,z+dz),0);
-          if(!buckets[0].length)add(tile(x+dx,z-dz),0);
+          add(g.tile(x+dx,z+dz),0);
+          if(!buckets[0].length)add(g.tile(x+dx,z-dz),0);
         }
       }
     }else{
-      for(const i of perimeter(x,z,3,3))add(i,data.grid[i]);
+      for(const i of perimeter(x,z,3,3,g))add(i,data.grid[i]);
     }
     for(let n=0;n<limit;n++)for(const i of buckets[n]){
       if(times[i]!==n)continue;
-      for(const d of steps)add(i+d,n+data.grid[i+d]);
+      for(const d of g.steps)add(i+d,n+data.grid[i+d]);
     }
     const result={times,distances:new Map()};
     data.paths.set(key,result);
@@ -185,9 +193,9 @@
   }
   function distance(s,p,x,z,w=1,d=1){
     const data=cache.get(s);
-    if(!data||!inside(x,z))return -1;
+    if(!data||!data.g.inside(x,z))return -1;
     const k=at(x,z)+'/'+w+'/'+d;
-    return walk(data,p,perimeter(x,z,w,d),k);
+    return walk(data,p,perimeter(x,z,w,d,data.g),k);
   }
   function commute(s,p,h){
     const data=cache.get(s);

@@ -109,28 +109,33 @@
     }
     if(w.flood){
       // 从祁连河东岸漫入田埂，采用同一组世界坐标绘出潮线，缩放和转向后仍贴合田亩。
-      const coast=[[39,5],[44,5],[46,6],[51,3],[54,5],[60,4],[64,6],[62,10],[63,12],[59,14],
+      const coast=s.mapLayout?.floodCoast||[[39,5],[44,5],[46,6],[51,3],[54,5],[60,4],[64,6],[62,10],[63,12],[59,14],
         [61,17],[58,19],[53,17],[50,19],[47,16],[49,13],[46,11],[45,9],[39,9]];
+      const xs=coast.map(v=>v[0]),zs=coast.map(v=>v[1]);
+      const minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
       const mid=(a,b)=>cam.screen((a[0]+b[0])/2,(a[1]+b[1])/2);
       c.save();c.beginPath();c.moveTo(...mid(coast.at(-1),coast[0]));
       coast.forEach((v,i)=>c.quadraticCurveTo(...cam.screen(...v),...mid(v,coast[(i+1)%coast.length])));
       c.closePath();
-      const tide=c.createLinearGradient(...cam.screen(39,7),...cam.screen(64,13));
+      const tide=c.createLinearGradient(...cam.screen(minX,(minZ+maxZ)/2-2),...cam.screen(maxX,(minZ+maxZ)/2+2));
       tide.addColorStop(0,'#679c9f9c');tide.addColorStop(.6,'#60969ca1');tide.addColorStop(1,'#80aab162');
       c.fillStyle=tide;c.fill();c.strokeStyle='#efe4bae0';c.lineWidth=2;c.stroke();c.clip();
       c.strokeStyle='#e0f3e6a8';c.lineWidth=1.4;
       for(let i=0;i<160;i++){
-        const x=39+26*(i*.618033%1),z=4+15*(i*.48381%1);
+        const x=minX+(maxX-minX)*(i*.618033%1),z=minZ+(maxZ-minZ)*(i*.48381%1);
         c.beginPath();c.moveTo(...cam.screen(x,z));
         c.quadraticCurveTo(...cam.screen(x+.22,z+.08),...cam.screen(x+.45+i%7*.08,z));c.stroke();
       }
-      c.restore();marker(49,7,'受淹 · '+w.flood+' 户','#30555b');
+      c.restore();marker(s.mapLayout?Math.round((minX+maxX)/2):49,s.mapLayout?Math.round((minZ+maxZ)/2):7,'受淹 · '+w.flood+' 户','#30555b');
     }
-    if(w.sick)marker(48,-12,'疫病 · '+w.sick+' 户','#893e2d');
+    const bridgeSpot=s.mapLayout?.villages?.find(v=>v.id==='bridge');
+    if(w.sick)marker(bridgeSpot?bridgeSpot.x:48,bridgeSpot?bridgeSpot.z:-12,'疫病 · '+w.sick+' 户','#893e2d');
     const consignments=items.filter(x=>x.kind==='ship');
+    const exits=s.mapLayout?.exits;
     for(const [i,p] of consignments.entries()){
       const t=Math.max(0,Math.min(1,(s.turn-p.from)/Math.max(1,p.until-p.from)));
-      const x=p.route===2?0:(p.route===0?-1:1)*t*65,z=p.route===2?52*t:0;
+      const westX=exits?.west?.x??-65,eastX=exits?.east?.x??65,southZ=exits?.south?.z??52;
+      const x=p.route===2?0:(p.route===0?westX:eastX)*t,z=p.route===2?southZ*t:0;
       const [u,v]=cam.screen(x,z);
       c.fillStyle='#7e422a';
       for(let j=0;j<3;j++){c.fillRect(u-5+j*5,v-3,4,4)}

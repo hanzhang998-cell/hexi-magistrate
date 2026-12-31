@@ -5,9 +5,11 @@
   const methods={fair:'按价补偿',talk:'协商',swap:'换地',force:'强征',agent:'委托'};
   const institutions={public:'县衙',trade:'河西商会',estate:'安家庄',army:'西营屯所',temple:'慈恩寺',wild:'未授荒地'};
   const prices={public:2,family:3,trade:5,estate:4,army:5,temple:4,wild:1};
+  const classicBounds={x:68,z:55};
   const bindings=new WeakMap();
-  const key=(x,z)=>(z+55)*137+x+68;
-  const inside=(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&Math.abs(x)<=68&&Math.abs(z)<=55;
+  const boundsOf=s=>{const b=s?.map?.bounds||s?.mapLayout?.bounds;return b?{x:b.halfX??b.x??68,z:b.halfZ??b.z??55}:classicBounds};
+  const key=(x,z,b=classicBounds)=>(z+b.z)*(b.x*2+1)+x+b.x;
+  const inside=(x,z,b=classicBounds)=>Number.isInteger(x)&&Number.isInteger(z)&&Math.abs(x)<=b.x&&Math.abs(z)<=b.z;
   const stamp=s=>({year:s.year,day:s.day,turn:s.turn});
   const noop=()=>{};
   const title=(kind,p)=>({kind,owner:p?.name||institutions[kind],id:p?.id||0});
@@ -20,14 +22,15 @@
   // 既有田号与田籍、巡田地图同序。各田按格分到该田的实名农户，不把农户列为宅院租户。
   const fields=[[9,43],[50,47],[56,47],[63,47],[54,9],[62,9],[54,18],[62,18],
     [9,-40],[16,-40],[24,-40],[9,-33],[16,-33],[24,-33],[47,27],[55,27],[62,27]];
+  const fieldsOf=s=>s?.mapLayout?.fields?s.mapLayout.fields.slice().sort((a,b)=>(a.fieldId||0)-(b.fieldId||0)).map(f=>[f.x,f.z]):fields;
   function farmer(b,x,z){
     let index=0,min=Infinity;
-    fields.forEach(([u,v],i)=>{
+    b.fields.forEach(([u,v],i)=>{
       const dist=(u-x)**2+(v-z)**2;
       if(dist<min){min=dist;index=i}
     });
     const family=b.farms[index];
-    return family[key(x,z)%family.length];
+    return family[key(x,z,b.bounds)%family.length];
   }
   // 已划定的田契以连片田界为准。中央道路、城防、南门和开荒起步空地不预设私人权利。
   const estates=[
@@ -40,9 +43,9 @@
     ['estate',-9,-41,9,7],['trade',-8,-28,7,7],['family',48,-29,9,7],
     ['trade',51,5,7,5],['temple',44,36,9,7],['family',-32,45,9,7]
   ];
-  function footprint(p){
+  function footprint(p,bounds=classicBounds){
     const {x,z,tool,rotation=0}=p||{};
-    if(!inside(x,z)||!Number.isInteger(rotation)||rotation<0||rotation>3)return null;
+    if(!inside(x,z,bounds)||!Number.isInteger(rotation)||rotation<0||rotation>3)return null;
     let w=p.w??1,d=p.d??1;
     if(tool!==undefined){
       if(!Object.hasOwn(CountyBuild.tools,tool)||tool==='erase')return null;
@@ -51,36 +54,39 @@
     }
     if(!Number.isInteger(w)||!Number.isInteger(d)||w<1||d<1||w%2!==1||d%2!==1)return null;
     const a=(w-1)/2,b=(d-1)/2;
-    if(!inside(x-a,z-b)||!inside(x+a,z+b))return null;
+    if(!inside(x-a,z-b,bounds)||!inside(x+a,z+b,bounds))return null;
     const cells=[];
     for(let v=z-b;v<=z+b;v++)for(let u=x-a;u<=x+a;u++)cells.push({x:u,z:v});
     return cells;
   }
   function init(s,model,ground){
     if(!s.living||!s.privateWorks||s.tenure)return false;
-    const farms=fields.map((_,i)=>s.families.filter(p=>p.field===i+1));
+    const bounds=boundsOf(s),fieldList=fieldsOf(s),estateList=s?.mapLayout?.estates||estates;
+    const farms=fieldList.map((_,i)=>s.families.filter(p=>p.field===i+1));
     const blocks=new Map();
-    for(const [kind,x,z,w,d] of estates){
-      const owner=title(kind,kind==='family'?farmer({farms},x,z):null);
-      for(const p of footprint({x,z,w,d}))blocks.set(key(p.x,p.z),owner);
+    for(const [kind,x,z,w,d] of estateList){
+      const pts=footprint({x,z,w,d},bounds);
+      if(!pts)continue;
+      const owner=title(kind,kind==='family'?farmer({farms,fields:fieldList,bounds},x,z):null);
+      for(const p of pts)blocks.set(key(p.x,p.z,bounds),owner);
     }
     const old=s.living.people.filter(p=>p.address==='old').map(({id,name})=>({id,name}));
-    bindings.set(s,{model,ground,blocks,farms,old:old.length?old:s.families,houses:new Map()});
+    bindings.set(s,{model,ground,blocks,farms,fields:fieldList,bounds,old:old.length?old:s.families,houses:new Map()});
     s.tenure={plots:{},history:[],receipts:[],accounts:{},paid:0,fees:0,company:0};
     // 立籍前已落笔的营造物不得追征，拆去建筑也保留原有官地。旧民契单独登记。
-    for(const p of model.items())for(const c of footprint(p))s.tenure.plots[key(c.x,c.z)]=county;
+    for(const p of model.items())for(const c of footprint(p,bounds)||[])s.tenure.plots[key(c.x,c.z,bounds)]=county;
     for(const lot of s.privateWorks.lots)registerPrivate(s,lot,true);
     return true;
   }
   // 原图只给出建筑类别。用连片院落最西北格定旧契，不因从哪一格开始查而换户主。
   function originalHouse(b,x,z,g){
-    const k=key(x,z);
+    const k=key(x,z,b.bounds);
     if(b.houses.has(k))return b.houses.get(k);
     const seen=new Set([k]),queue=[[x,z]];
     let first=k;
     for(const [u,v] of queue)for(const [i,j] of [[u-1,v],[u+1,v],[u,v-1],[u,v+1]]){
-      const next=key(i,j);
-      if(!inside(i,j)||seen.has(next)||b.ground(i,j)!==g)continue;
+      const next=key(i,j,b.bounds);
+      if(!inside(i,j,b.bounds)||seen.has(next)||b.ground(i,j)!==g)continue;
       seen.add(next);queue.push([i,j]);first=Math.min(first,next);
     }
     const owner=title('family',b.old[first%b.old.length]);
@@ -88,7 +94,7 @@
     return owner;
   }
   function origin(s,b,x,z,g){
-    const k=key(x,z),plot=s.tenure.plots[k];
+    const k=key(x,z,b.bounds),plot=s.tenure.plots[k];
     if(plot)return plot;
     if(g==='field')return title('family',farmer(b,x,z));
     if(g==='camp')return title('army');
@@ -100,6 +106,14 @@
     return b.blocks.get(k)||(Math.abs(x)<=24&&Math.abs(z)<=20?county:wild);
   }
   function price(s,kind,x,z){
+    if(s.map&&s.growth&&root.ReignGrowth){
+      const b=bindings.get(s);
+      if(b){
+        const field=ReignGrowth.evaluateGrid(s,b.model,b.ground,b.bounds);
+        const lv=field.landValue(x,z);
+        return Math.max(1,prices[kind]+Math.min(6,Math.floor((lv||0)/3)));
+      }
+    }
     const city=ReignCity.level(s);
     const local=Math.abs(x)<=city.x&&Math.abs(z)<=city.z;
     const street=Math.abs(x)<=4||Math.abs(z)<=4;
@@ -117,7 +131,7 @@
   }
   function cell(s,x,z){
     const b=bindings.get(s);
-    if(!b||!inside(x,z))return null;
+    if(!b||!inside(x,z,b.bounds))return null;
     const ground=b.ground(x,z),tool=b.model.at(x,z)?.tool||null;
     const p=origin(s,b,x,z,ground),{kind}=p;
     const ring=s.frontier?.project?.ring;
@@ -154,7 +168,7 @@
     append(Infinity);return list;
   }
   function transfer(s,c,next,action,method,amount=0,extra={}){
-    s.tenure.plots[key(c.x,c.z)]=next;
+    s.tenure.plots[key(c.x,c.z,boundsOf(s))]=next;
     s.tenure.history.push({...stamp(s),x:c.x,z:c.z,action,method,from:c.owner,to:next.owner,
       before:c.kind,after:next.kind,id:c.id,toId:next.id,amount,company:0,...extra});
   }
@@ -181,11 +195,12 @@
 
   // 先圈出整批施工范围，再就近拨出一格未授土地。每格只许拨给一户。
   function replacement(s,p,taken){
+    const bounds=boundsOf(s);
     for(let r=1;r<=16;r++)for(let dz=-r;dz<=r;dz++){
       const dx=r-Math.abs(dz);
       for(const x of dx?[p.x-dx,p.x+dx]:[p.x]){
-        const z=p.z+dz,k=key(x,z);
-        if(!inside(x,z)||taken.has(k)||defense(s,x,z)||held(s,x,z)||s.tenure.plots[k])continue;
+        const z=p.z+dz,k=key(x,z,bounds);
+        if(!inside(x,z,bounds)||taken.has(k)||defense(s,x,z)||held(s,x,z)||s.tenure.plots[k])continue;
         const q=cell(s,x,z);
         if(q.free){
           taken.add(k);
@@ -206,14 +221,14 @@
     if(!Array.isArray(plans)||!plans.length)return fail('未选地');
     const area=new Map(),owners=new Map();
     for(const p of plans){
-      const points=footprint(p);
+      const points=footprint(p,b.bounds);
       if(!points)return fail('地界或朝向无效');
       if(p.tool){
         const test=b.model.plan(p.tool,p.x,p.z,p.rotation);
         if(!test.ok)return fail(test.reason);
       }
       for(const {x,z} of points){
-        const k=key(x,z);
+        const k=key(x,z,b.bounds);
         if(area.has(k))continue;
         const c=cell(s,x,z);
         // 建桥只占河渠上空，城门可以压在既有官道或墙上。常规营造已复核覆盖规则。
@@ -264,7 +279,7 @@
     if(!s.tenure)return true;
     const q=quote(s,plans,method);
     if(!q.ok||!q.affordable)return false;
-    const label=methods[method];
+    const bounds=boundsOf(s),label=methods[method];
     s.money-=q.cost;
     for(const p of q.changes){
       transfer(s,p,county,'征地',method,p.amount,p.swap?{swap:p.swap}:{});
@@ -274,8 +289,8 @@
       }
     }
     for(const p of plans)if(p.tool){
-      for(const {x,z} of footprint(p)){
-        if(s.tenure.plots[key(x,z)])continue;
+      for(const {x,z} of footprint(p,bounds)){
+        if(s.tenure.plots[key(x,z,bounds)])continue;
         transfer(s,cell(s,x,z),county,'官府营造',method);
       }
     }
@@ -288,13 +303,13 @@
 
   function allowPrivate(s,p){
     if(!s.tenure)return true;
-    const points=footprint(p);
+    const bounds=boundsOf(s),points=footprint(p,bounds);
     return !!points&&points.every(({x,z})=>!defense(s,x,z)&&!held(s,x,z)&&
-      !s.tenure.plots[key(x,z)]&&cell(s,x,z)?.free);
+      !s.tenure.plots[key(x,z,bounds)]&&cell(s,x,z)?.free);
   }
   function registerPrivate(s,lot,legacy=false){
     if(!s.tenure)return true;
-    const b=bindings.get(s),points=footprint(lot);
+    const b=bindings.get(s),points=b&&footprint(lot,b.bounds);
     if(!b||!points||!['house','shop'].includes(lot.tool)||!s.privateWorks.lots.includes(lot))return false;
     const shop=lot.tool==='shop';
     const item=b.model.at(lot.x,lot.z);
@@ -303,7 +318,7 @@
     if(before.some(c=>c.private||!legacy&&!common(c.kind)))return false;
     const people=s.living.people.filter(p=>p.job===(shop?'行商':'木匠'));
     const pool=people.length?people:s.living.people.length?s.living.people:s.families;
-    const p=pool[(key(lot.x,lot.z)+lot.turn)%pool.length];
+    const p=pool[(key(lot.x,lot.z,b.bounds)+lot.turn)%pool.length];
     lot.holder=p.name;lot.holderId=p.id;
     const next={...title(shop?'trade':'family',p),private:true,company:lot.owner};
     for(const c of before)transfer(s,c,next,legacy?'旧契登记':'民间营造','register');
@@ -316,7 +331,7 @@
   function buy(s,lot,cost,log=noop){
     if(!s.tenure||s.review||s.ending||!s.privateWorks.lots.includes(lot)||
        !Number.isSafeInteger(cost)||cost!==ReignBorough.price(lot)||s.money<cost)return false;
-    const points=footprint(lot).map(p=>cell(s,p.x,p.z));
+    const points=footprint(lot,boundsOf(s)).map(p=>cell(s,p.x,p.z));
     if(!points.every(p=>p.private&&p.id===lot.holderId&&p.company===lot.owner))return false;
     const q=split(s,lot,cost);
     s.money-=cost;

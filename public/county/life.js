@@ -172,10 +172,367 @@ window.countyStreet = function addStreetLife(T, scene, frontier=false) {
     else sync(batch);
     group.add(mesh);
   }
-  function update(seconds,flow) {
-    for (const move of movers) move(seconds);
-    for (const batch of chunks) if (!batch.fixed) sync(batch);
+  let entityState = null;
+  let lastTime = 0;
+
+  function hashIdx(n) {
+    let h = Math.imul((n | 0) + 1, 2654435761) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    return h >>> 0;
   }
+
+  function caravanDir(c) {
+    if (Number.isFinite(c.dx) || Number.isFinite(c.dz)) {
+      const len = Math.hypot(c.dx || 0, c.dz || 0);
+      if (len > 1e-4) return [(c.dx || 0) / len, (c.dz || 0) / len];
+    }
+    const rev = c.rerouted ? -1 : 1;
+    if (c.source === 'industry') {
+      if (c.route === 1) return [1, 0];
+      if (c.route === 2) return [0, 1];
+      return [-1, 0];
+    }
+    if (c.isPublic || c.route === 1) return [0, -rev];
+    return [rev, 0];
+  }
+
+  function sampleWalkerAt(w, i, t) {
+    const point=w.path&&InkPaths.sample(w,i,t);
+    if(point)return point;
+    const hx = Number(w.homeX) || 0, hz = Number(w.homeZ) || 0;
+    const wx = Number(w.workX) || hx, wz = Number(w.workZ) || hz;
+    const dx = wx - hx, dz = wz - hz;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.2) {
+      return { x: hx, z: hz, yaw: (hashIdx(i) % 628) / 100, stride: 0 };
+    }
+    const phase = (hashIdx(i) % 1000) / 1000;
+    const speed = 0.72 + (i % 5) * 0.08;
+    const cycle = (((t * speed) / (dist * 2) + phase) % 1 + 1) % 1;
+    const going = cycle < 0.5;
+    const u = going ? cycle * 2 : (1 - cycle) * 2;
+    return {
+      x: hx + dx * u,
+      z: hz + dz * u,
+      yaw: Math.atan2(going ? dx : -dx, going ? dz : -dz),
+      stride: t === 0 ? 0 : Math.sin(t * 7 + i * 1.7)
+    };
+  }
+
+  function sampleCaravanAt(c, i, t) {
+    const point=c.path&&InkPaths.sample(c,i,t,true);
+    if(point)return point;
+    const [dx, dz] = caravanDir(c);
+    const drift = t === 0 ? 0 : Math.sin(t * 0.18 + i * 1.1) * 1.8;
+    const x = (Number(c.x) || 0) + dx * drift;
+    const z = (Number(c.z) || 0) + dz * drift;
+    const movingDir = t === 0 || Math.cos(t * 0.18 + i * 1.1) >= 0 ? 1 : -1;
+    return {
+      x, z,
+      dx: dx * movingDir,
+      dz: dz * movingDir,
+      angle: Math.atan2(dx, dz)
+    };
+  }
+
+  function disposeEntities() {
+    if (!entityState) return;
+    const st = entityState;
+    entityState = null;
+    if (st.caravanCtrl && typeof st.caravanCtrl.dispose === 'function') {
+      st.caravanCtrl.dispose();
+    }
+    for (const m of st.instanced) {
+      if (typeof m.dispose === 'function') m.dispose();
+    }
+    if (st.walkerPickGeo) st.walkerPickGeo.dispose();
+    if (st.caravanPickGeo) st.caravanPickGeo.dispose();
+    if (st.pickMat) st.pickMat.dispose();
+    if (st.group) group.remove(st.group);
+  }
+
+  function buildEntityList(t) {
+    if (!entityState) return [];
+    const st = entityState;
+    const out = [];
+    for (let i = 0; i < st.walkers.length; i++) {
+      const w = st.walkers[i];
+      const s = sampleWalkerAt(w, i, t);
+      const y = Math.max(s.y||0,st.heightAt ? (Number(st.heightAt(s.x, s.z)) || 0) : 0);
+      out.push({ x: s.x, z: s.z, y, yaw: s.yaw, stride: s.stride, entity: st.walkerMeta[i] });
+    }
+    for (let i = 0; i < st.caravans.length; i++) {
+      const c = st.caravans[i];
+      const s = sampleCaravanAt(c, i, t);
+      const y = Math.max(s.y||0,st.heightAt ? (Number(st.heightAt(s.x, s.z)) || 0) : 0);
+      out.push({ x: s.x, z: s.z, y, angle: s.angle, dx: s.dx, dz: s.dz, entity: st.caravanMeta[i] });
+    }
+    return out;
+  }
+
+  function updateDynamicEntities(t) {
+    if (!entityState) return;
+    const st = entityState;
+    const list = buildEntityList(t);
+    st.activeList = list;
+    const wn = st.walkers.length;
+    if (wn > 0) {
+      for (let i = 0; i < wn; i++) {
+        const p = list[i];
+        const bob = Math.abs(p.stride) * 0.03;
+        const baseY = p.y + 0.04;
+        // Shadow
+        pose.position.set(p.x, baseY + 0.01, p.z);
+        pose.rotation.set(0, 0, 0);
+        pose.scale.set(0.42, 1, 0.34);
+        pose.updateMatrix();
+        st.walkerShade.setMatrixAt(i, pose.matrix);
+        // Body robe
+        pose.position.set(p.x, baseY + 0.28 + bob, p.z);
+        pose.rotation.set(0, p.yaw, p.stride * 0.05);
+        pose.scale.set(0.28, 0.44, 0.22);
+        pose.updateMatrix();
+        st.walkerBody.setMatrixAt(i, pose.matrix);
+        // Head
+        pose.position.set(p.x, baseY + 0.58 + bob, p.z);
+        pose.rotation.set(0, p.yaw, 0);
+        pose.scale.set(0.16, 0.19, 0.16);
+        pose.updateMatrix();
+        st.walkerHead.setMatrixAt(i, pose.matrix);
+        // Hair/hat cap
+        pose.position.set(p.x, baseY + 0.67 + bob, p.z);
+        pose.rotation.set(0, p.yaw, 0);
+        if(st.walkers[i].isFarmer)pose.scale.set(.316,.074,.316);
+        else pose.scale.set(.18,.1,.18);
+        pose.updateMatrix();
+        st.walkerCap.setMatrixAt(i, pose.matrix);
+        const sideX=Math.cos(p.yaw),sideZ=-Math.sin(p.yaw);
+        pose.position.set(p.x,baseY+.328+bob,p.z);
+        pose.scale.set(.227,.034,.182);
+        pose.updateMatrix();
+        st.walkerBelts.setMatrixAt(i,pose.matrix);
+        for(let j=0;j<2;j++){
+          const side=j*2-1,swing=side*p.stride;
+          pose.position.set(p.x+sideX*.124*side-sideZ*.04*swing,baseY+.385+bob,p.z+sideZ*.124*side+sideX*.04*swing);
+          pose.rotation.set(-swing*.45,p.yaw,side*.12,'YXZ');
+          pose.scale.set(.106,.206,.114);
+          pose.updateMatrix();st.walkerSleeves.setMatrixAt(2*i+j,pose.matrix);
+          pose.position.set(p.x+sideX*.054*side+sideZ*.044*swing,baseY+.088,p.z+sideZ*.054*side-sideX*.044*swing);
+          pose.rotation.set(swing*.54,p.yaw,0,'YXZ');
+          pose.scale.set(.068,.166,.083);
+          pose.updateMatrix();st.walkerFeet.setMatrixAt(2*i+j,pose.matrix);
+        }
+        // Picker proxy
+        st.walkerPickers[i].position.set(p.x, baseY + 0.45, p.z);
+      }
+      st.walkerShade.instanceMatrix.needsUpdate = true;
+      st.walkerBody.instanceMatrix.needsUpdate = true;
+      st.walkerHead.instanceMatrix.needsUpdate = true;
+      st.walkerCap.instanceMatrix.needsUpdate = true;
+      st.walkerFeet.instanceMatrix.needsUpdate = true;
+      st.walkerSleeves.instanceMatrix.needsUpdate = true;
+      st.walkerBelts.instanceMatrix.needsUpdate = true;
+    }
+    const cn = st.caravans.length;
+    if (cn > 0) {
+      const cvItems = [];
+      for (let i = 0; i < cn; i++) {
+        const p = list[wn + i];
+        const c = st.caravans[i];
+        const isCart = !!(c.isPublic || c.good === '粮');
+        cvItems.push({
+          x: p.x, y: p.y, z: p.z,
+          angle: p.angle, dx: p.dx, dz: p.dz,
+          kind: isCart ? 'cart' : 'camel',
+          count: isCart ? 1 : 2,
+          scale: 1
+        });
+        st.caravanPickers[i].position.set(p.x, p.y + 0.65, p.z);
+      }
+      if (st.caravanCtrl && typeof st.caravanCtrl.update === 'function') {
+        st.caravanCtrl.update(t, cvItems);
+      } else if (st.caravanFallback) {
+        for (let i = 0; i < cn; i++) {
+          const item = cvItems[i];
+          const bounce = t === 0 ? 0 : Math.abs(Math.sin(t * 3.8 + i)) * 0.03;
+          pose.position.set(item.x, item.y + 0.44 + bounce, item.z);
+          pose.rotation.set(0, item.angle, 0);
+          pose.scale.set(item.kind === 'cart' ? 0.68 : 0.44, 0.42, item.kind === 'cart' ? 1.05 : 0.92);
+          pose.updateMatrix();
+          st.caravanFallback.setMatrixAt(i, pose.matrix);
+          pose.position.set(item.x, item.y + 0.72 + bounce, item.z);
+          pose.rotation.set(0, item.angle, 0);
+          pose.scale.set(0.36, 0.24, 0.44);
+          pose.updateMatrix();
+          st.caravanPack.setMatrixAt(i, pose.matrix);
+        }
+        st.caravanFallback.instanceMatrix.needsUpdate = true;
+        st.caravanPack.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
+  function setEntities(entities, heightAt, county=false) {
+    // 经典版两条轴线上的固定摊位与闲游行人不能混入程序生成的街坊。
+    for(const batch of chunks)batch.mesh.visible=!county;
+    disposeEntities();
+    const walkers = Array.isArray(entities?.walkers) ? entities.walkers : [];
+    const caravans = Array.isArray(entities?.caravans) ? entities.caravans : [];
+    if (!walkers.length && !caravans.length) return;
+
+    const entityGroup = new T.Group();
+    entityGroup.name = '县民与商队';
+    const pickGroup = new T.Group();
+    pickGroup.name = '实体拾取';
+    pickGroup.visible = false;
+    entityGroup.add(pickGroup);
+
+    const instanced = [];
+    const walkerMeta = walkers.map(w => ({ kind: 'walker', ...w }));
+    const caravanMeta = caravans.map(c => ({ kind: 'caravan', ...c }));
+    const walkerPickers = [];
+    const caravanPickers = [];
+    const pickMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false });
+    const walkerPickGeo = walkers.length ? new T.SphereGeometry(0.75, 6, 4) : null;
+    const caravanPickGeo = caravans.length ? new T.SphereGeometry(1.55, 6, 4) : null;
+
+    let walkerSleeves,walkerFeet,walkerBelts;
+    let walkerShade = null, walkerBody = null, walkerHead = null, walkerCap = null;
+    if (walkers.length) {
+      walkerShade = new T.InstancedMesh(shape.shade, shade, walkers.length);
+      walkerBody = new T.InstancedMesh(shape.flare, cloth, walkers.length);
+      walkerHead = new T.InstancedMesh(shape.ball, cloth, walkers.length);
+      walkerCap = new T.InstancedMesh(shape.ball, cloth, walkers.length);
+      const col = new T.Color();
+      for (let i = 0; i < walkers.length; i++) {
+        const w = walkers[i];
+        walkerShade.setColorAt(i, col.set(ink));
+        walkerBody.setColorAt(i, col.set(w.color ?? 0x74816d));
+        walkerHead.setColorAt(i, col.set(skin));
+        walkerCap.setColorAt(i, col.set(w.isFarmer ? straw : ink));
+        const pm = new T.Mesh(walkerPickGeo, pickMat);
+        pm.userData = { entity: walkerMeta[i] };
+        pickGroup.add(pm);
+        walkerPickers.push(pm);
+      }
+      // 衣袖、小腿和束带同一套实例随脚步摆动。每类只增加一个绘制批次。
+      walkerSleeves=new T.InstancedMesh(shape.flare,cloth,2*walkers.length);
+      walkerFeet=new T.InstancedMesh(shape.post,cloth,2*walkers.length);
+      walkerBelts=new T.InstancedMesh(shape.post,cloth,walkers.length);
+      walkers.forEach((w,i)=>{
+        for(let k=0;k<2;k++){
+          walkerSleeves.setColorAt(i*2+k,col.set(w.color??0x74816d).multiplyScalar(.89));
+          walkerFeet.setColorAt(i*2+k,col.set(0x483b36));
+        }
+        walkerBelts.setColorAt(i,col.set(i%3===0?0x954735:0x5f483b));
+      });
+      for (const m of [walkerShade, walkerBody, walkerHead, walkerCap,walkerSleeves,walkerFeet,walkerBelts]) {
+        m.frustumCulled = false;
+        m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        entityGroup.add(m);
+        instanced.push(m);
+      }
+    }
+
+    let caravanCtrl = null, caravanFallback = null, caravanPack = null;
+    if (caravans.length) {
+      const makeCaravan = globalThis.countyVariantArt?.makeCaravanGroup;
+      if (typeof makeCaravan === 'function') {
+        const res = makeCaravan(T);
+        if (res && res.group && typeof res.update === 'function') {
+          caravanCtrl = res;
+          entityGroup.add(res.group);
+        }
+      }
+      if (!caravanCtrl) {
+        caravanFallback = new T.InstancedMesh(shape.slab, cloth, caravans.length);
+        caravanPack = new T.InstancedMesh(shape.ball, cloth, caravans.length);
+        const col = new T.Color();
+        for (let i = 0; i < caravans.length; i++) {
+          const isCart = !!(caravans[i].isPublic || caravans[i].good === '粮');
+          caravanFallback.setColorAt(i, col.set(isCart ? tea : 0xba8d5c));
+          caravanPack.setColorAt(i, col.set(isCart ? straw : 0x557b79));
+        }
+        for (const m of [caravanFallback, caravanPack]) {
+          m.frustumCulled = false;
+          m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+          if (m.instanceColor) m.instanceColor.needsUpdate = true;
+          entityGroup.add(m);
+          instanced.push(m);
+        }
+      }
+      for (let i = 0; i < caravans.length; i++) {
+        const pm = new T.Mesh(caravanPickGeo, pickMat);
+        pm.userData = { entity: caravanMeta[i] };
+        pickGroup.add(pm);
+        caravanPickers.push(pm);
+      }
+    }
+
+    group.add(entityGroup);
+    entityState = {
+      group: entityGroup,
+      pickGroup,
+      instanced,
+      walkers,
+      caravans,
+      walkerMeta,
+      caravanMeta,
+      walkerPickers,
+      caravanPickers,
+      walkerShade,
+      walkerBody,
+      walkerHead,
+      walkerCap,walkerSleeves,walkerFeet,walkerBelts,
+      caravanCtrl,
+      caravanFallback,
+      caravanPack,
+      walkerPickGeo,
+      caravanPickGeo,
+      pickMat,
+      heightAt: typeof heightAt === 'function' ? heightAt : null,
+      activeList: []
+    };
+    updateDynamicEntities(lastTime);
+  }
+
+  function pickEntity(raycaster) {
+    if (!entityState || !raycaster || !entityState.pickGroup.children.length) return null;
+    const pg = entityState.pickGroup;
+    pg.visible = true;
+    entityState.group.updateMatrixWorld(true);
+    let hits;
+    try {
+      hits = raycaster.intersectObjects(pg.children, false);
+    } finally {
+      pg.visible = false;
+    }
+    if (!hits || !hits.length) return null;
+    const target = hits[0].object;
+    const ent = target?.userData?.entity;
+    if (!ent) return null;
+    const found = entityState.activeList.find(item => item.entity === ent);
+    return found ? { x: found.x, z: found.z, entity: ent } : { x: target.position.x, z: target.position.z, entity: ent };
+  }
+
+  function listEntities(t) {
+    if (!entityState) return [];
+    const list = t === undefined ? (entityState.activeList.length ? entityState.activeList : buildEntityList(lastTime)) : buildEntityList(t);
+    return list.map(item => ({ x: item.x, z: item.z, entity: item.entity }));
+  }
+
+  function update(seconds, flow) {
+    lastTime = Number(seconds) || 0;
+    if(chunks[0]?.mesh.visible){
+      for (const move of movers) move(seconds);
+      for (const batch of chunks) if (!batch.fixed) sync(batch);
+    }
+    if (entityState) updateDynamicEntities(lastTime);
+  }
+  update.setEntities = setEntities;
+  update.pickEntity = pickEntity;
+  update.listEntities = listEntities;
   update(0);
   return update;
 };

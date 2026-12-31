@@ -38,7 +38,10 @@ function countyControls(canvas,cam,ui){
   canvas.onpointermove=e=>{
     const pos=coords(e);
     if(!pointers.has(e.pointerId)){
-      if(ui.tool&&e.pointerType!=='touch'&&!pointers.size){hover=pos;ui.dirty()}
+      if(e.pointerType!=='touch'&&!pointers.size){
+        if(ui.tool){hover=pos;ui.dirty()}
+        ui.onHover?.(cell(pos),pos);
+      }
       return;
     }
     pointers.set(e.pointerId,pos);
@@ -75,7 +78,12 @@ function countyControls(canvas,cam,ui){
   };
   canvas.onpointercancel=clear;
   canvas.onlostpointercapture=e=>{if(pointers.has(e.pointerId))clear()};
-  canvas.onpointerleave=()=>{if(!pointers.size&&hover){hover=null;ui.dirty()}};
+  canvas.onpointerleave=()=>{
+    if(!pointers.size){
+      ui.onHover?.(null,null);
+      if(hover){hover=null;ui.dirty()}
+    }
+  };
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
     const dy=e.deltaY*(e.deltaMode===0?1:18);

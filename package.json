@@ -1,6 +1,6 @@
 {
   "name": "hexi-magistrate",
-  "version": "1.3.0-dev.3",
+  "version": "1.4.0-dev.1",
   "private": true,
   "type": "module",
   "description": "《河西守令》古风移轴微缩沙盘筑城与古代边城治理模拟游戏",
@@ -8,7 +8,10 @@
     "start": "node server.js",
     "package:reign": "node scripts/package-county.mjs --reign",
     "package:county": "node scripts/package-county.mjs",
-    "test": "node public/demo/test.cjs && node tests/branch-map.cjs && node tests/county-build.cjs && node tests/county-world.cjs && node tests/reign-water.cjs && node tests/reign-economy.cjs && node tests/reign-career.cjs && node tests/reign-integration.cjs && node tests/reign-history.cjs && node tests/reign-city.cjs && node tests/frontier-map.cjs && node tests/frontier-art.cjs && node tests/reign-frontier.cjs && node tests/households.cjs && node tests/private-works.cjs && node tests/residence-art.cjs && node tests/reign-borough.cjs && node tests/tenure.cjs && node tests/employment.cjs && node tests/education.cjs && node tests/reign-civic.cjs && npm run test:domains && npm run test:society && npm run test:town && npm run test:family",
+    "test": "node public/demo/test.cjs && node tests/branch-map.cjs && node tests/county-build.cjs && node tests/county-world.cjs && node tests/reign-water.cjs && node tests/reign-economy.cjs && node tests/reign-career.cjs && node tests/reign-integration.cjs && node tests/reign-history.cjs && node tests/reign-city.cjs && node tests/frontier-map.cjs && node tests/frontier-art.cjs && node tests/reign-frontier.cjs && node tests/households.cjs && node tests/private-works.cjs && node tests/residence-art.cjs && node tests/reign-borough.cjs && node tests/tenure.cjs && node tests/employment.cjs && node tests/education.cjs && node tests/reign-civic.cjs && npm run test:domains && npm run test:society && npm run test:town && npm run test:family && npm run test:map && npm run test:ink",
+    "test:ink": "node tests/ink-layout.cjs && node tests/ink-town.cjs && node tests/ink-paths.cjs && node tests/ink-integration.cjs && node tests/ink-validation.cjs && node tests/ink-flat.cjs",
+    "test:ink:pc": "node tests/ink-camera.cjs && node tests/ink-import.cjs && node scripts/package-county.mjs --reign && node tests/ink-pc.cjs && node tests/ink-pc.cjs --webgl",
+    "samples:ink": "node scripts/ink-examples.cjs",
     "test:borough": "node tests/borough-balance.cjs",
     "samples:borough": "node scripts/borough-examples.cjs",
     "test:civic": "node tests/civic-balance.cjs",
@@ -25,7 +28,9 @@
     "test:society:years": "node tests/domains-long.cjs --society && node tests/domains-difficulty.cjs --society && node tests/domains-long.cjs --society --century",
     "test:surplus": "node tests/domains-long.cjs --century --surplus",
     "test:years": "node tests/domains-long.cjs",
-    "test:century": "node tests/domains-long.cjs --century"
+    "test:century": "node tests/domains-long.cjs --century",
+    "test:map": "node tests/county-map.cjs && node tests/m1-integration.cjs && node tests/city-plan.cjs && node tests/m2-integration.cjs && node tests/urban-growth.cjs && node tests/m3-integration.cjs && node tests/county-art.cjs && node tests/m4-integration.cjs && node tests/map-layers.cjs && node tests/m5-integration.cjs && node tests/map-overhaul-sim.cjs",
+    "samples:map": "node scripts/map-examples.cjs"
   },
   "dependencies": {
     "three": "^0.170.0"

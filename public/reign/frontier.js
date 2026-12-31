@@ -30,7 +30,7 @@
       return at(x,z)?.kind||outside(x,z);
     };
   }
-  const bonus=f=>f?.stage?rates[f.ring][f.stage][4]:0;
+  const bonus=f=>f?.plan&&root.ReignPlan?root.ReignPlan.defenseBonus(f):f?.stage?rates[f.ring][f.stage][4]:0;
   function touches(p,ring){
     const {x,z}=FrontierMap.rings[ring],u=Math.abs(p.x),v=Math.abs(p.z);
     const a=(p.w-1)/2,b=(p.d-1)/2;

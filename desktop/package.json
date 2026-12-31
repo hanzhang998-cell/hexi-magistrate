@@ -1,8 +1,8 @@
 {
   "name": "hexi-magistrate",
   "productName": "河西守令",
-  "version": "1.3.0-dev.3",
-  "description": "河西守令 · 世情版",
+  "version": "1.4.0-dev.1",
+  "description": "河西守令 · 淡墨街巷",
   "main": "main.cjs",
   "private": true
 }

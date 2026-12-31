@@ -1,0 +1,83 @@
+/* 河西守令 · 舆图图层与点选卷签（E2 淡墨街巷配色，无 backdrop-filter 模糊以免软件渲染黑屏） */
+.ml-root{position:absolute;right:var(--gap);bottom:calc(var(--gap) + 168px);display:flex;flex-direction:column;align-items:flex-end;pointer-events:none;z-index:4;font-family:var(--kai)}
+.ml-root>*{pointer-events:auto}
+
+.ml-toggle{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:4px;font:bold 14px/1.2 var(--kai);letter-spacing:1.2px;color:#fbeac6;background:linear-gradient(132deg,#31443ef2,#1a302df8 88%);border:1px solid #8a6d42;box-shadow:0 4px 14px #3726164f,inset 0 0 0 2px #28372f,inset 0 0 0 3px #bfa26580;white-space:nowrap}
+.ml-toggle:hover{color:#ffd896;border-color:#bf9b62}
+.ml-toggle[aria-expanded=true]{background:linear-gradient(125deg,#ab442d,#822c20);border-color:#dfad6d;color:#fff4d8}
+.ml-toggle .ml-dot{width:8px;height:8px;border-radius:50%;background:#bf9b62;border:1px solid #fbefd480;flex:none}
+.ml-toggle[data-active=true] .ml-dot{background:#e5b25b;box-shadow:0 0 0 2px #e5b25b44}
+.ml-toggle .ml-key{font:bold 11px/1 system-ui,sans-serif;padding:2px 4px;border-radius:2px;background:#fbefd424;color:#f3d296;border:1px solid #bf9b6266}
+
+.ml-drawer{position:absolute;right:0;bottom:calc(100% + 9px);width:274px;max-width:calc(100vw - 28px);max-height:max(220px,calc(100dvh - 472px));overflow-y:auto;overscroll-behavior:contain;padding:11px 12px 10px;border-radius:4px;color:#3d2f21;background:linear-gradient(135deg,#fff6e4f5,#f1dcB9f5),#dcc390;border:1px solid #94643c;box-shadow:0 6px 22px #2d1f125c,inset 0 0 0 3px #fbefcf,inset 0 0 0 4px #d1b387}
+.ml-drawer[hidden]{display:none!important}
+
+.ml-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;margin-bottom:9px;border-bottom:1px solid #94643c55}
+.ml-head strong{font-size:16px;letter-spacing:2px;color:#283b36}
+.ml-head small{font:11px/1.2 system-ui,sans-serif;color:#94643c;margin-left:5px}
+.ml-close{width:26px;height:26px;display:grid;place-items:center;font:bold 18px/1 var(--kai);color:#5a432c;border-radius:2px}
+.ml-close:hover{color:#9c3827;background:#94643c22}
+
+.ml-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.ml-grid button{padding:5px 4px;font:bold 13px/1.3 var(--kai);letter-spacing:1px;border:1px solid #a88659;border-radius:2px;color:#283b36;background:#fff8e6b8;text-align:center}
+.ml-grid button:hover{background:#e7cf9d99;border-color:#94643c}
+.ml-grid button[aria-pressed=true]{background:#283b36;color:#fbefd4;border-color:#bf9b62;box-shadow:inset 0 0 0 1px #bf9b6288}
+.ml-grid button[data-layer=""]{color:#6e492e}
+.ml-grid button[data-layer=""][aria-pressed=true]{background:#9c3827;color:#fff2d6;border-color:#dfad6d}
+
+.ml-section{margin-top:9px;padding-top:8px;border-top:1px solid #94643c44}
+.ml-label{font:bold 12px/1.3 var(--kai);letter-spacing:1.4px;color:#94643c;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center}
+
+.ml-tod{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.ml-tod button{padding:4px 2px;font:bold 12px/1.3 var(--kai);border:1px solid #a88659;border-radius:2px;color:#3d2f21;background:#fff8e699}
+.ml-tod button:hover{background:#e7cf9d99}
+.ml-tod button[aria-pressed=true]{background:#9c3827;color:#fbefd4;border-color:#7d2a1c}
+
+.ml-legend{display:flex;flex-wrap:wrap;gap:4px 9px;font:12px/1.35 system-ui,sans-serif;color:#4a3928}
+.ml-legend-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ml-swatch{width:11px;height:11px;border-radius:2px;border:1px solid #3d2f2155;display:inline-block;flex:none}
+
+.ml-summary{margin-top:6px;font:12px/1.5 system-ui,sans-serif;color:#283b36;background:#e6d3ac66;padding:5px 7px;border-left:3px solid #94643c;border-radius:0 2px 2px 0}
+.ml-desc{font:12px/1.45 system-ui,sans-serif;color:#624c34;margin-top:4px}
+.ml-hover{margin-top:6px;padding:4px 7px;min-height:26px;font:12px/1.4 system-ui,sans-serif;color:#fbefd4;background:#283b36ee;border:1px solid #bf9b62aa;border-radius:2px;font-variant-numeric:tabular-nums}
+
+/* 上下文点选卷签（人物 / 商队 / 建筑 / 农田 / 村落） */
+.ml-ctx{color:#3c2f21;font-family:var(--kai);line-height:1.45}
+.ml-ctx-head{border-bottom:1px solid #94643c66;padding-bottom:7px;margin-bottom:8px}
+.ml-ctx-sub{font:bold 12px/1.3 var(--kai);letter-spacing:.14em;color:#9c3827;display:block}
+.ml-ctx-title{font:bold 21px/1.3 var(--kai);color:#283b36;margin:2px 0 0;letter-spacing:1px}
+.ml-ctx-badges{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 9px}
+.ml-ctx-badge{font:bold 11px/1.2 system-ui,sans-serif;padding:2px 7px;border-radius:2px;background:#283b3618;color:#283b36;border:1px solid #283b3644}
+.ml-ctx-badge.warn{background:#9c382722;color:#8a2a1b;border-color:#9c382766}
+.ml-ctx-badge.good{background:#346e5522;color:#23523e;border-color:#346e5555}
+.ml-ctx-rows{width:100%;border-collapse:collapse;font:13px/1.45 system-ui,sans-serif;margin:0 0 10px;font-variant-numeric:tabular-nums}
+.ml-ctx-rows th,.ml-ctx-rows td{padding:4px 6px;border-bottom:1px solid #94643c33;text-align:left;vertical-align:top}
+.ml-ctx-rows th{width:34%;color:#755234;font-weight:600;white-space:nowrap}
+.ml-ctx-rows td{color:#2c241b}
+.ml-ctx-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.ml-ctx-actions button{padding:7px 8px;border:1px solid #94643c;border-radius:2px;background:#fff8e8d9;color:#283b36;font:bold 13px/1.3 var(--kai);letter-spacing:.6px;text-align:center}
+.ml-ctx-actions button:hover:enabled{background:#e7cf9db5;border-color:#744a28}
+.ml-ctx-actions button.primary{background:#9c3827;color:#fbefd4;border-color:#7d2a1c;box-shadow:inset 0 0 0 1px #e4b17166}
+.ml-ctx-actions button.primary:hover:enabled{background:#b0412d}
+.ml-ctx-actions button:disabled{opacity:.52;border-style:dashed;cursor:default}
+.ml-ctx-note{display:block;font:11px/1.3 system-ui,sans-serif;color:#7d4232;margin-top:2px;font-weight:normal}
+.ml-ctx-empty{font:13px/1.5 system-ui,sans-serif;color:#6d543a;margin:4px 0}
+
+@media(max-width:1180px){
+ .ml-drawer{width:258px;max-height:calc(100dvh - 265px)}
+}
+@media(max-width:900px){
+ .ml-root{bottom:calc(var(--gap) + 306px)}
+ .ml-drawer{max-height:calc(100dvh - 385px)}
+ .ml-toggle{padding:6px 10px;font-size:13px}
+}
+@media(max-width:660px){
+ .ml-root{bottom:calc(var(--gap) + 278px)}
+ .ml-drawer{width:244px;padding:10px}
+ .ml-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ml-ctx-actions{grid-template-columns:1fr}
+}
+@media(max-height:600px){
+ .ml-root{bottom:calc(var(--gap) + 215px)}
+ .ml-drawer{max-height:calc(100dvh - 260px)}
+}
