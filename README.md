@@ -2,7 +2,15 @@
 
 **换电脑继续开发请先读 [接手指南](CONTINUE.md)**，再看[画风与素材索引](docs/河西守令/README.md)和[玩法决策与开发计划](docs/河西守令/开发计划.md)。当前美术基准是 E2 淡墨街巷，旧版写实沙盘独立保留。
 
-## PC 试玩 · 1.2.0-rc.1
+## PC 世情版 · 1.3.0-dev.1
+
+[下载世情版离线试玩包](https://raw.githubusercontent.com/hanzhang998-cell/hexi-magistrate/dev/simulation/docs/simulation/hexi-simulation.zip) · [玩法与存档](docs/simulation/试玩指南.md) · [验收和改动](docs/simulation/验收.md) · [开发记录](docs/simulation/执行计划.md)
+
+解压后用电脑打开「河西守令.html」，选「世情试局 → 柳湾失银」。查证失银、拨粮平诉，或换「秋日承业」查三代家谱和庄田租账。按 J 查世情，G 开六曹。新任自动开册，旧任可先备份再自行开册。四个试局与正式任职分开保存。
+
+本开发分支为 dev/simulation，基于 5d503f5 的县城地图，未合入并行开发的新版地图。下方 1.2 桌面预发布包保留原有功能。
+
+## 上一版 PC 试玩 · 1.2.0-rc.1
 
 [Windows x64](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiMagistrate-Windows-x64.zip) · [Linux x64](https://github.com/hanzhang998-cell/hexi-magistrate/releases/download/v1.2.0-rc.1/HexiMagistrate-Linux-x64.zip) · [浏览器试玩包](docs/pc/hexi-pc.zip) · [试玩指南](public/reign/README.md) · [测试与改动](docs/河西守令/PC发行验收.md)
 
